@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     @classmethod
     def _psycopg3(cls, v: str) -> str:
         # Hosts like Render/Heroku hand out postgres:// URLs; we use the psycopg (v3) driver.
+        v = v.strip()  # pasted values often carry a trailing newline
         for prefix in ("postgres://", "postgresql://"):
             if v.startswith(prefix):
                 return "postgresql+psycopg://" + v[len(prefix):]
