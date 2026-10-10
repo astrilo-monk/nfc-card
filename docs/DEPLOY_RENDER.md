@@ -78,7 +78,7 @@ create a **private** GitHub repo and push to it (GitHub shows the exact commands
    |---|---|
    | `DATABASE_URL` | the Supabase Session pooler string from step 2 |
    | `ADMIN_USERNAME` | your admin login name |
-   | `ADMIN_PASSWORD` | 12+ characters. **Not** `admin` (refused in production) |
+   | `ADMIN_PASSWORD` | 12+ characters. **Not** `admin` (refused in production). Letters and numbers only: Render turns `$$` into `$` |
    | `AI_API_KEY` | your `gsk_…` Groq key |
    | `PUBLIC_APP_URL` | empty for now, or your domain |
    | Google ones | empty for now |
