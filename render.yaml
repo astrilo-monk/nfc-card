@@ -1,0 +1,41 @@
+# Render Blueprint: one web service (website + API). The database is your Supabase Postgres.
+# Render dashboard -> New -> Blueprint -> pick this repo. You'll be asked for the values marked sync: false.
+services:
+  - type: web
+    name: reviewpilot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      # Supabase "Session pooler" connection string, using the restricted reviewapp role (see docs/DEPLOY_RENDER.md).
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      # Your admin login. The password must be 12+ characters and not "admin".
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Leave empty to use the onrender.com URL. Set your own domain BEFORE printing QR codes.
+      - key: PUBLIC_APP_URL
+        sync: false
+      # Default AI for every shop. Per-shop extra keys are added on the website (Admin -> Logins & AI).
+      - key: AI_PROVIDER
+        value: groq
+      - key: AI_MODEL
+        value: llama-3.3-70b-versatile
+      - key: AI_API_KEY
+        sync: false
+      # Optional: Google Business Profile sync (docs/GOOGLE_SETUP.md)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

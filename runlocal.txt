@@ -1,0 +1,31 @@
+backend:  cd backend
+.venv\Scripts\alembic upgrade head
+.venv\Scripts\uvicorn app.main:app --reload --port 8000
+
+frontend: cd frontend
+npm run dev
+
+Open http://localhost:5173/login
+Admin login:  admin / admin   (create shops + owner logins on the admin page)
+Restart the backend after updating code (alembic upgrade head adds new tables).
+
+
+RUN TESTS
+---------
+backend:  cd backend
+.venv\Scripts\python -m pytest
+
+frontend: cd frontend
+npm test
+
+
+GROQ AI
+-------
+Create backend\.env with:
+AI_PROVIDER=groq
+AI_API_KEY=gsk_your_key_here
+AI_MODEL=llama-3.3-70b-versatile
+
+Restart the backend. Key from https://console.groq.com/keys
+
+Online (Render) + adding new customers: docs\DEPLOY_RENDER.md

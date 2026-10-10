@@ -1,0 +1,177 @@
+"""Platform admin: rented businesses, client logins, pause, per-business AI keys."""
+
+import httpx
+import pytest
+
+from app.config import get_settings
+from app.models import AIKey
+from app.services import ai
+from app.services.ai import OpenAICompatibleProvider
+from tests.conftest import make_client, register, system_session
+
+
+def admin_client():
+    c = make_client()
+    r = c.post("/api/v1/auth/login", json={"username": "admin", "password": "admin"})
+    assert r.status_code == 200 and r.json()["is_admin"] is True
+    return c
+
+
+def new_business(admin, name="Gupta Sweets", username="gupta", password="gupta-pass-1"):
+    r = admin.post("/api/v1/admin/businesses", json={
+        "name": name, "category": "Sweet shop", "google_review_url": "https://g.page/r/gupta/review",
+        "client_username": username, "client_password": password})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def client_login(username="gupta", password="gupta-pass-1"):
+    c = make_client()
+    r = c.post("/api/v1/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    return c
+
+
+def test_admin_creates_business_with_client_and_qr():
+    admin = admin_client()
+    biz = new_business(admin)
+    assert biz["clients"][0]["username"] == "gupta" and biz["qr_url"].startswith("http")
+    assert [b["name"] for b in admin.get("/api/v1/admin/businesses").json()] == ["Gupta Sweets"]
+    client = client_login()
+    assert [b["name"] for b in client.get("/api/v1/businesses").json()] == ["Gupta Sweets"]
+    assert client.get("/api/v1/auth/me").json()["is_admin"] is False
+
+
+def test_client_sees_results_but_not_setup(monkeypatch):
+    monkeypatch.setattr(get_settings(), "allow_signup", False)
+    admin = admin_client()
+    bid = new_business(admin)["id"]
+    admin.post(f"/api/v1/businesses/{bid}/reviews/sample")
+    client = client_login()
+    B = f"/api/v1/businesses/{bid}"
+    review_id = client.get(f"{B}/reviews").json()["items"][0]["id"]
+    allowed = [("GET", f"{B}/reviews"), ("GET", f"{B}/analytics/overview"), ("GET", f"{B}/analytics/themes"),
+               ("POST", f"{B}/insights"), ("GET", f"{B}/complaints"), ("POST", f"{B}/reports"), ("GET", f"{B}/reviews/export.csv")]
+    for method, url in allowed:
+        assert client.request(method, url, json={}).status_code < 300, (method, url)
+    blocked = [("GET", f"{B}/links"), ("GET", f"{B}/locations"), ("PATCH", B), ("GET", f"{B}/members"),
+               ("GET", f"{B}/usage"), ("GET", f"{B}/google"), ("POST", f"{B}/reviews/sample"),
+               ("POST", f"{B}/reviews/{review_id}/responses/generate"), ("DELETE", B)]
+    for method, url in blocked:
+        assert client.request(method, url, json={"name": "x"}).status_code == 403, (method, url)
+    # Admin endpoints don't even exist for clients.
+    assert client.get("/api/v1/admin/businesses").status_code == 404
+    assert client.post("/api/v1/businesses", json={"name": "Mine"}).status_code == 403
+
+
+def test_clients_are_isolated_from_each_other():
+    admin = admin_client()
+    a = new_business(admin, "Shop A", "shopa")["id"]
+    b = new_business(admin, "Shop B", "shopb")["id"]
+    ca = client_login("shopa")
+    assert ca.get(f"/api/v1/businesses/{b}/reviews").status_code == 404
+    assert ca.get(f"/api/v1/businesses/{a}/reviews").status_code == 200
+
+
+def test_usernames_are_unique_and_admin_is_reserved():
+    admin = admin_client()
+    new_business(admin)
+    r = admin.post("/api/v1/admin/businesses", json={"name": "X", "client_username": "gupta", "client_password": "password-1"})
+    assert r.status_code == 409
+    r = admin.post("/api/v1/admin/businesses", json={"name": "X", "client_username": "admin", "client_password": "password-1"})
+    assert r.status_code == 409
+    r = admin.post("/api/v1/admin/businesses", json={"name": "X", "client_username": "Bad Name!", "client_password": "password-1"})
+    assert r.status_code == 422
+
+
+def test_pause_blocks_client_but_not_customers():
+    admin = admin_client()
+    biz = new_business(admin)
+    client = client_login()
+    B = f"/api/v1/businesses/{biz['id']}"
+    assert admin.patch(f"/api/v1/admin/businesses/{biz['id']}", json={"is_paused": True}).json()["is_paused"] is True
+    r = client.get(f"{B}/reviews")
+    assert r.status_code == 403 and "paused" in r.json()["detail"]
+    assert admin.get(f"{B}/reviews").status_code == 200  # admin still manages it
+    slug = biz["qr_url"].rsplit("/", 1)[1]
+    assert make_client().post(f"/api/v1/public/links/{slug}/reviews", json={"rating": 2, "chips": ["staff"]}).status_code == 201
+    admin.patch(f"/api/v1/admin/businesses/{biz['id']}", json={"is_paused": False})
+    assert client.get(f"{B}/reviews").json()["total"] == 1
+
+
+def test_admin_resets_client_password_and_signs_them_out():
+    admin = admin_client()
+    biz = new_business(admin)
+    client = client_login()
+    uid = biz["clients"][0]["user_id"]
+    assert admin.put(f"/api/v1/admin/businesses/{biz['id']}/clients/{uid}/password", json={"password": "brand-new-pass"}).status_code == 204
+    assert client.get("/api/v1/auth/me").status_code == 401
+    assert make_client().post("/api/v1/auth/login", json={"username": "gupta", "password": "gupta-pass-1"}).status_code == 401
+    client_login(password="brand-new-pass")
+    extra = admin.post(f"/api/v1/admin/businesses/{biz['id']}/clients", json={"username": "gupta-staff", "password": "staff-pass-1"})
+    assert extra.status_code == 201
+    assert admin.delete(f"/api/v1/admin/businesses/{biz['id']}/clients/{extra.json()['user_id']}").status_code == 204
+    assert make_client().post("/api/v1/auth/login", json={"username": "gupta-staff", "password": "staff-pass-1"}).status_code == 401
+
+
+def test_ai_keys_are_encrypted_and_fall_back_in_order(monkeypatch):
+    admin = admin_client()
+    biz = new_business(admin)
+    K = f"/api/v1/admin/businesses/{biz['id']}/ai-keys"
+    first = admin.post(K, json={"provider": "groq", "model": "llama-a", "api_key": "gsk_firstkey1111", "label": "Main"}).json()
+    admin.post(K, json={"provider": "groq", "model": "llama-b", "api_key": "gsk_secondkey2222", "label": "Backup"})
+    keys = admin.get(K).json()
+    assert [k["label"] for k in keys] == ["Main", "Backup"] and keys[0]["key_hint"] == "1111"
+    assert all("api_key" not in k and "api_key_enc" not in k for k in keys)
+    with system_session() as db:
+        assert "gsk_firstkey1111" not in db.get(AIKey, first["id"]).api_key_enc
+
+    seen = []
+
+    def groq(request):
+        key = request.headers["authorization"]
+        seen.append(key)
+        if key.endswith("1111"):
+            return httpx.Response(401, json={"error": "invalid key"})
+        return httpx.Response(200, json={"model": "llama-b", "choices": [{"message": {"content":
+                              '{"suggestions": ["Friendly staff.", "Nice.", "Good."]}'}, "finish_reason": "stop"}]})
+
+    monkeypatch.setattr(OpenAICompatibleProvider, "transport", httpx.MockTransport(groq))
+    slug = biz["qr_url"].rsplit("/", 1)[1]
+    r = make_client().post(f"/api/v1/public/links/{slug}/suggestions", json={"rating": 5, "liked": ["staff"]})
+    assert r.json()["suggestions"][0] == "Friendly staff."
+    assert seen == ["Bearer gsk_firstkey1111", "Bearer gsk_secondkey2222"]
+    keys = admin.get(K).json()
+    assert keys[0]["last_error"] and keys[1]["last_used_at"] and not keys[1]["last_error"]
+    assert admin.delete(f"{K}/{first['id']}").status_code == 204
+    assert len(admin.get(K).json()) == 1
+
+
+def test_ai_key_validation():
+    admin = admin_client()
+    K = f"/api/v1/admin/businesses/{new_business(admin)['id']}/ai-keys"
+    assert admin.post(K, json={"provider": "openai_compatible", "model": "m", "api_key": "sk-12345678"}).status_code == 422
+    assert admin.post(K, json={"provider": "magic", "model": "m", "api_key": "sk-12345678"}).status_code == 422
+    assert admin.post(K, json={"provider": "openai_compatible", "model": "m", "api_key": "sk-12345678",
+                                "base_url": "http://evil.example.com/v1"}).status_code == 422
+
+
+def test_signup_closed_by_default(monkeypatch, client):
+    monkeypatch.setattr(get_settings(), "allow_signup", False)
+    r = client.post("/api/v1/auth/register", json={"email": "x@example.com", "password": "password-123", "name": "X"})
+    assert r.status_code == 403
+
+
+def test_weak_admin_password_refused_in_production(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "environment", "production")
+    assert make_client().post("/api/v1/auth/login", json={"username": "admin", "password": "admin"}).status_code == 401
+    monkeypatch.setattr(s, "admin_password", "a-long-strong-admin-pass")
+    assert make_client().post("/api/v1/auth/login", json={"username": "admin", "password": "a-long-strong-admin-pass"}).status_code == 200
+
+
+def test_admin_password_follows_env(monkeypatch):
+    admin_client()  # creates the admin with "admin"
+    monkeypatch.setattr(get_settings(), "admin_password", "rotated-password")
+    assert make_client().post("/api/v1/auth/login", json={"username": "admin", "password": "admin"}).status_code == 401
+    assert make_client().post("/api/v1/auth/login", json={"username": "admin", "password": "rotated-password"}).status_code == 200

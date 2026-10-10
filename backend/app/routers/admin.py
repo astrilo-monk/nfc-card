@@ -1,0 +1,149 @@
+"""Platform admin (you): create rented businesses with their client logins, pause them, manage AI keys."""
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import get_db, set_tenant
+from app.deps import audit, require_admin
+from app.models import AIKey, Business, Location, Membership, Review, ReviewLink, User, UserSession
+from app.routers.auth import ADMIN_LOGIN
+from app.routers.businesses import new_slug
+from app.schemas import (AdminBusinessIn, AdminBusinessOut, AdminBusinessUpdate, AIKeyIn, AIKeyOut, ClientIn, ClientOut,
+                         PasswordIn)
+from app.security import encrypt, hash_password
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+def _clients(db: Session, business_id: str) -> list[ClientOut]:
+    rows = db.execute(select(User).join(Membership, Membership.user_id == User.id)
+                      .where(Membership.business_id == business_id).order_by(Membership.created_at)).scalars()
+    return [ClientOut(user_id=u.id, username=u.email, name=u.name) for u in rows]
+
+
+def _out(db: Session, b: Business) -> AdminBusinessOut:
+    count = lambda *w: db.scalar(select(func.count()).select_from(Review).where(Review.business_id == b.id, *w)) or 0  # noqa: E731
+    link = db.scalar(select(ReviewLink).where(ReviewLink.business_id == b.id).order_by(ReviewLink.created_at))
+    return AdminBusinessOut(
+        id=b.id, name=b.name, category=b.category, is_paused=b.is_paused, plan=b.plan, created_at=b.created_at,
+        review_count=count(), open_complaints=count(Review.source == "qr", Review.rating <= 3, Review.resolved_at.is_(None)),
+        clients=_clients(db, b.id),
+        ai_keys=db.scalar(select(func.count()).select_from(AIKey).where(AIKey.business_id == b.id)) or 0,
+        qr_url=f"{get_settings().public_app_url}/r/{link.slug}" if link else "",
+    )
+
+
+def _business(db: Session, business_id: str) -> Business:
+    b = db.get(Business, business_id)
+    if not b:
+        raise HTTPException(404, "Business not found")
+    return b
+
+
+def _new_client(db: Session, business_id: str, username: str, password: str, name: str) -> User:
+    if username == ADMIN_LOGIN or username == get_settings().admin_username:
+        raise HTTPException(409, "That username is reserved")
+    if db.scalar(select(User).where(User.email == username)):
+        raise HTTPException(409, f"The username “{username}” is already taken")
+    user = User(email=username, name=name or username, password_hash=hash_password(password))
+    db.add(user)
+    db.flush()
+    db.add(Membership(business_id=business_id, user_id=user.id, role="viewer"))  # clients: read-only dashboard
+    return user
+
+
+@router.get("/businesses", response_model=list[AdminBusinessOut])
+def list_businesses(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return [_out(db, b) for b in db.scalars(select(Business).order_by(Business.created_at.desc()))]
+
+
+@router.post("/businesses", response_model=AdminBusinessOut, status_code=201)
+def create_business(body: AdminBusinessIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    b = Business(name=body.name, category=body.category, phone=body.phone, address=body.address,
+                 default_language=body.default_language)
+    db.add(b)
+    db.flush()
+    loc = Location(business_id=b.id, name=b.name, address=b.address, google_review_url=body.google_review_url)
+    db.add(loc)
+    db.flush()
+    db.add(ReviewLink(business_id=b.id, location_id=loc.id, slug=new_slug(db), label="Counter QR"))
+    _new_client(db, b.id, body.client_username, body.client_password, body.name)
+    audit(db, "admin.business_created", business_id=b.id, user_id=admin.id)
+    db.commit()
+    return _out(db, b)
+
+
+@router.patch("/businesses/{business_id}", response_model=AdminBusinessOut)
+def update_business(business_id: str, body: AdminBusinessUpdate, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    b = _business(db, business_id)
+    for k, v in body.model_dump(exclude_none=True).items():
+        setattr(b, k, v)
+    audit(db, "admin.business_updated", business_id=b.id, user_id=admin.id, **body.model_dump(exclude_none=True))
+    db.commit()
+    return _out(db, b)
+
+
+# --- Client logins ----------------------------------------------------------------------------------------
+
+
+@router.post("/businesses/{business_id}/clients", response_model=ClientOut, status_code=201)
+def add_client(business_id: str, body: ClientIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    _business(db, business_id)
+    user = _new_client(db, business_id, body.username, body.password, body.name)
+    db.commit()
+    return ClientOut(user_id=user.id, username=user.email, name=user.name)
+
+
+def _client(db: Session, business_id: str, user_id: str) -> User:
+    if not db.scalar(select(Membership).where(Membership.business_id == business_id, Membership.user_id == user_id)):
+        raise HTTPException(404, "Client not found")
+    return db.get(User, user_id)
+
+
+@router.put("/businesses/{business_id}/clients/{user_id}/password", status_code=204)
+def reset_password(business_id: str, user_id: str, body: PasswordIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    user = _client(db, business_id, user_id)
+    user.password_hash = hash_password(body.password)
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))  # sign them out everywhere
+    db.commit()
+
+
+@router.delete("/businesses/{business_id}/clients/{user_id}", status_code=204)
+def remove_client(business_id: str, user_id: str, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    db.delete(_client(db, business_id, user_id))  # cascades membership + sessions
+    db.commit()
+
+
+# --- Per-business AI keys (tried in order, then the server default) -------------------------------------------
+
+
+@router.get("/businesses/{business_id}/ai-keys", response_model=list[AIKeyOut])
+def list_keys(business_id: str, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return db.scalars(select(AIKey).where(AIKey.business_id == business_id).order_by(AIKey.priority, AIKey.created_at)).all()
+
+
+@router.post("/businesses/{business_id}/ai-keys", response_model=AIKeyOut, status_code=201)
+def add_key(business_id: str, body: AIKeyIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    _business(db, business_id)
+    if body.provider == "openai_compatible" and not body.base_url:
+        raise HTTPException(422, "Base URL is required for an OpenAI-compatible provider")
+    set_tenant(db, business_id)
+    last = db.scalar(select(func.max(AIKey.priority)).where(AIKey.business_id == business_id))
+    key = AIKey(business_id=business_id, provider=body.provider, model=body.model.strip(), base_url=body.base_url,
+                label=body.label or body.provider, api_key_enc=encrypt(body.api_key.strip()),
+                key_hint=body.api_key.strip()[-4:], priority=(last or 0) + 1)
+    db.add(key)
+    audit(db, "admin.ai_key_added", business_id=business_id, user_id=admin.id, provider=body.provider)
+    db.commit()
+    return key
+
+
+@router.delete("/businesses/{business_id}/ai-keys/{key_id}", status_code=204)
+def delete_key(business_id: str, key_id: str, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    key = db.get(AIKey, key_id)
+    if not key or key.business_id != business_id:
+        raise HTTPException(404, "Key not found")
+    db.delete(key)
+    db.commit()

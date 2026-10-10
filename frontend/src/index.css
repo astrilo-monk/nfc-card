@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  /* System fonts: zero download on low-end phones, and Android ships Noto for Hindi/Bengali. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari",
+    "Noto Sans Bengali", "Helvetica Neue", Arial, sans-serif;
+
+  --color-brand-50: #effaf8;
+  --color-brand-100: #d5f2ec;
+  --color-brand-200: #abe4d9;
+  --color-brand-500: #14a38f;
+  --color-brand-600: #0d8a79;
+  --color-brand-700: #0f766e;
+  --color-brand-800: #115e59;
+  --color-brand-900: #123f3c;
+
+  --color-ink-50: #f7f7f5;
+  --color-ink-100: #efefeb;
+  --color-ink-200: #e2e2dc;
+  --color-ink-300: #c9c9c1;
+  --color-ink-400: #9b9b92;
+  --color-ink-500: #6f6f67;
+  --color-ink-600: #55554f;
+  --color-ink-700: #3e3e39;
+  --color-ink-800: #2a2a26;
+  --color-ink-900: #1a1a17;
+
+  --color-star: #f5a524;
+  --shadow-card: 0 1px 2px rgb(26 26 23 / 0.04), 0 1px 3px rgb(26 26 23 / 0.06);
+  --shadow-pop: 0 10px 30px -10px rgb(26 26 23 / 0.25);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-ink-50 text-ink-900 antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-600;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
