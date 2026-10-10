@@ -42,7 +42,8 @@ def _bootstrap_admin(db: Session, username: str, password: str) -> User | None:
     if not hmac.compare_digest(username.lower().encode(), settings.admin_username.lower().encode()):
         return None
     if not hmac.compare_digest(password.encode(), settings.admin_password.encode()):
-        log.warning("Admin login refused: password does not match ADMIN_PASSWORD")
+        log.warning("Admin login refused: password does not match ADMIN_PASSWORD (typed %d chars, expected %d)",
+                    len(password), len(settings.admin_password))
         return None
     user = db.scalar(select(User).where(User.email == ADMIN_LOGIN))
     if user is None:
