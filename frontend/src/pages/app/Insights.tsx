@@ -7,7 +7,7 @@ import { ThemeBars } from "../../components/charts";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, PageHeader, Skeleton, Stars } from "../../components/ui";
 import { api, type DateRange } from "../../lib/api";
 import { describeRange, formatDateTime, presetRange } from "../../lib/format";
-import { useBid, useCan } from "../../lib/hooks";
+import { useBid } from "../../lib/hooks";
 import type { Insight, InsightItem } from "../../lib/types";
 
 export default function Insights() {
@@ -84,7 +84,6 @@ function ExamplesCard({ themes }: { themes: { label: string; negative_examples: 
 function AiSection({ range }: { range: DateRange }) {
   const bid = useBid();
   const qc = useQueryClient();
-  const canGenerate = useCan("manager");
   const latest = useQuery({ queryKey: ["insight", bid], queryFn: () => api.latestInsight(bid) });
   const gen = useMutation({ mutationFn: () => api.createInsight(bid, range), onSuccess: (d) => qc.setQueryData(["insight", bid], d) });
   const snap = latest.data;
@@ -98,7 +97,7 @@ function AiSection({ range }: { range: DateRange }) {
           <h2 id="ai" className="text-sm font-semibold uppercase tracking-wide text-ink-600">AI interpretation</h2>
           <Badge tone="amber">Can be wrong. Check the evidence.</Badge>
         </div>
-        {canGenerate && <Button onClick={() => gen.mutate()} loading={gen.isPending}><Sparkles className="size-4" /> {snap ? "Refresh insights" : "Generate insights"}</Button>}
+        <Button onClick={() => gen.mutate()} loading={gen.isPending}><Sparkles className="size-4" /> {snap ? "Refresh insights" : "Generate insights"}</Button>
       </div>
       {gen.isError && <Alert tone="red">{gen.error.message}</Alert>}
       {latest.isPending ? <Skeleton className="h-48 rounded-xl" /> : !snap ? (
