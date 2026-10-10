@@ -4,6 +4,8 @@ services:
   - type: web
     name: reviewpilot
     runtime: docker
+    # free = sleeps after ~15 min idle (first visit then waits ~1 min). Switch to starter before real shops use QRs.
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     autoDeploy: true
