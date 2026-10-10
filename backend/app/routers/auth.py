@@ -39,7 +39,10 @@ def _bootstrap_admin(db: Session, username: str, password: str) -> User | None:
     if settings.is_production and (settings.admin_password == "admin" or len(settings.admin_password) < 12):
         log.warning("ADMIN_PASSWORD ignored: in production it must be 12+ characters and not 'admin'")
         return None
-    if not hmac.compare_digest(username.encode(), settings.admin_username.encode())             or not hmac.compare_digest(password.encode(), settings.admin_password.encode()):
+    if not hmac.compare_digest(username.lower().encode(), settings.admin_username.lower().encode()):
+        return None
+    if not hmac.compare_digest(password.encode(), settings.admin_password.encode()):
+        log.warning("Admin login refused: password does not match ADMIN_PASSWORD")
         return None
     user = db.scalar(select(User).where(User.email == ADMIN_LOGIN))
     if user is None:

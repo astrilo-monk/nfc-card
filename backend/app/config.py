@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     draft_retention_days: int = 30
     report_retention_days: int = 30
 
+    @field_validator("admin_username", "admin_password")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()  # values pasted into a hosting dashboard often carry stray spaces/newlines
+
     @field_validator("database_url")
     @classmethod
     def _psycopg3(cls, v: str) -> str:
