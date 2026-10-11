@@ -2,7 +2,7 @@ import secrets
 import string
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,7 @@ from app.models import AIUsage, Business, Location, Membership, ReviewLink, User
 from app.schemas import (BusinessCreate, BusinessOut, BusinessUpdate, LinkIn, LinkOut, LinkUpdate, LocationIn,
                          LocationOut, LocationUpdate, MemberIn, MemberOut)
 from app.services.ai import PLAN_LIMITS, usage_today
+from app.services.jobs import queue_places_import
 from app.services.reports import qr_png, qr_poster_pdf, qr_svg
 
 router = APIRouter(tags=["businesses"])
@@ -57,7 +58,8 @@ def my_businesses(user: User = Depends(current_user), db: Session = Depends(get_
 
 
 @router.post("/businesses", response_model=BusinessOut, status_code=201)
-def create_business(body: BusinessCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def create_business(body: BusinessCreate, background: BackgroundTasks, user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
     if not (user.is_admin or get_settings().allow_signup):
         raise HTTPException(403, "Only the administrator can add businesses")
     owned = db.scalar(select(func.count()).select_from(Membership).where(Membership.user_id == user.id, Membership.role == "owner"))
@@ -73,6 +75,7 @@ def create_business(body: BusinessCreate, user: User = Depends(current_user), db
     db.add(loc)
     db.flush()
     db.add(ReviewLink(business_id=b.id, location_id=loc.id, slug=new_slug(db), label="Counter QR"))
+    queue_places_import(db, background, loc, user.id)
     audit(db, "business.created", business_id=b.id, user_id=user.id)
     db.commit()
     return business_out(b, "owner")
@@ -206,20 +209,26 @@ def list_locations(t: Tenant = Depends(member("manager")), db: Session = Depends
 
 
 @router.post("/businesses/{business_id}/locations", response_model=LocationOut, status_code=201)
-def create_location(body: LocationIn, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def create_location(body: LocationIn, background: BackgroundTasks, t: Tenant = Depends(member("manager")),
+                    db: Session = Depends(get_db)):
     loc = Location(business_id=t.id, **body.model_dump())
     db.add(loc)
     db.flush()
     db.add(ReviewLink(business_id=t.id, location_id=loc.id, slug=new_slug(db), label=f"{loc.name} QR"))
+    queue_places_import(db, background, loc, t.user.id)
     db.commit()
     return loc
 
 
 @router.patch("/businesses/{business_id}/locations/{location_id}", response_model=LocationOut)
-def update_location(location_id: str, body: LocationUpdate, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def update_location(location_id: str, body: LocationUpdate, background: BackgroundTasks,
+                    t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
     loc = get_owned(db, Location, location_id, t)
+    old_url = loc.google_review_url
     for k, v in body.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(loc, k, v)
+    if loc.google_review_url != old_url:
+        queue_places_import(db, background, loc, t.user.id)
     db.commit()
     return loc
 

@@ -11,6 +11,7 @@ os.environ.update({
     "SECRET_KEY": "test-secret-key-test-secret-key-123",
     "GOOGLE_CLIENT_ID": "",
     "GOOGLE_CLIENT_SECRET": "",
+    "GOOGLE_PLACES_API_KEY": "",
     "ALLOW_SIGNUP": "true",  # most tests create users via the public sign-up endpoint
 })
 

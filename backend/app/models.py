@@ -20,7 +20,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base, UTCDateTime, new_id, utcnow
 
 ROLES = ("owner", "manager", "viewer")
-REVIEW_SOURCES = ("google", "csv", "sample", "qr")  # qr = submitted on our customer page
+ADMIN_LOGIN = "admin@local.invalid"  # the main admin's stored login; the env username maps to it
+REVIEW_SOURCES = ("google", "csv", "sample", "qr", "places")  # qr = our customer page; places = Places API preview
 SENTIMENTS = ("positive", "neutral", "negative")
 
 
@@ -49,6 +50,11 @@ class User(Base):
     # Platform admin (you): sees and manages every business. Clients are per-business "viewer" members.
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = _created()
+
+    @property
+    def is_main_admin(self) -> bool:
+        """You (ADMIN_USERNAME/ADMIN_PASSWORD in env). Other admins are partners you can switch off."""
+        return self.email == ADMIN_LOGIN
 
 
 class UserSession(Base):
@@ -276,7 +282,7 @@ class Job(Base):
     __tablename__ = "jobs"
     id: Mapped[str] = _id()
     business_id: Mapped[str] = _business_fk()
-    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # report_pdf | google_sync
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # report_pdf | google_sync | places_import
     status: Mapped[str] = mapped_column(String(10), default="pending", nullable=False)  # pending|running|done|failed
     params: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     result: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)

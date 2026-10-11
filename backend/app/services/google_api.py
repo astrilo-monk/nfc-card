@@ -4,6 +4,7 @@
 - Account Management API: list accounts
 - Business Information API: list locations (+ review link metadata)
 - My Business API v4: list reviews, reply to a review
+- Places API (New): up to 5 reviews from just the review link, until Business Profile is connected
 Access to these APIs must be approved by Google for your Cloud project (see docs/GOOGLE_SETUP.md).
 """
 
@@ -11,14 +12,16 @@ import logging
 import re
 import time
 from datetime import datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, unquote, unquote_plus, urlencode, urlparse
 
 import httpx
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import utcnow
-from app.models import GoogleConnection, Location
+from app.models import GoogleConnection, Location, Review
+from app.schemas import validate_google_review_url
 from app.security import decrypt, encrypt
 from app.services.ingest import upsert_review
 
@@ -216,9 +219,83 @@ def sync_location(db: Session, conn: GoogleConnection, loc: Location) -> dict:
         token, pages = data.get("nextPageToken"), pages + 1
         if not token:
             break
+    clear_place_reviews(db, loc)  # the full history supersedes the Places preview
     loc.last_synced_at = utcnow()
     db.commit()
     return counts
+
+
+def clear_place_reviews(db: Session, loc: Location) -> None:
+    db.execute(delete(Review).where(Review.location_id == loc.id, Review.source == "places"))
+
+
+# --- Places API: a quick preview from just the review link (no owner sign-in) ------------------------
+# Google caps this at 5 "most relevant" reviews; Business Profile sync replaces them with the full history.
+
+PLACES_BASE = "https://places.googleapis.com/v1"
+
+
+def _places(c: httpx.Client, method: str, path: str, field_mask: str, **kw) -> dict:
+    r = c.request(method, f"{PLACES_BASE}/{path}", headers={
+        "X-Goog-Api-Key": get_settings().google_places_api_key, "X-Goog-FieldMask": field_mask}, **kw)
+    if r.status_code == 403:
+        raise GoogleError("Google rejected the Places API key. Enable 'Places API (New)' and billing for it.")
+    if r.status_code == 404:
+        raise GoogleError("Google could not find that place. Check the review link.")
+    if r.status_code >= 400:
+        log.warning("Places API %s %s -> %s", method, path.split("/")[0], r.status_code)
+        raise GoogleError(f"Google Places API error ({r.status_code}).")
+    return r.json()
+
+
+def _place_id(c: httpx.Client, review_url: str) -> str:
+    """placeid=... links carry the ID; g.page and maps.app.goo.gl links redirect to a URL that has it or the name."""
+    urls = [review_url]
+    if "placeid=" not in review_url.lower():
+        for _ in range(5):  # follow by hand: every hop must stay on an https Google host (no SSRF via short links)
+            try:
+                validate_google_review_url(urls[-1])
+            except ValueError as e:
+                raise GoogleError("This review link redirects outside Google.") from e
+            r = c.get(urls[-1])
+            if not r.is_redirect:
+                break
+            urls.append(str(r.next_request.url))
+    for u in urls:
+        q = {k.lower(): v for k, v in parse_qs(urlparse(u).query).items()}
+        if pid := (q.get("placeid") or q.get("place_id") or [""])[0]:
+            return pid
+    m = re.search(r"/maps/place/([^/@?]+)(?:/@(-?[\d.]+),(-?[\d.]+))?", unquote(urls[-1]))
+    if not m:
+        raise GoogleError("Could not find the shop from this link. Use the link from 'Ask for reviews' "
+                          "on Google (https://g.page/r/.../review).")
+    body: dict = {"textQuery": unquote_plus(m[1])}
+    if m[2]:
+        body["locationBias"] = {"circle": {"center": {"latitude": float(m[2]), "longitude": float(m[3])}, "radius": 500.0}}
+    places = _places(c, "POST", "places:searchText", "places.id", json=body).get("places", [])
+    if not places:
+        raise GoogleError("Google could not find the shop from this link.")
+    return places[0]["id"]
+
+
+def import_place_reviews(db: Session, loc: Location) -> dict:
+    if not loc.google_review_url:
+        raise GoogleError("This location has no Google review link.")
+    with _client() as c:
+        try:
+            pid = _place_id(c, loc.google_review_url)
+            data = _places(c, "GET", f"places/{pid}", "reviews")
+        except httpx.HTTPError as e:
+            raise GoogleError("Could not reach Google. Please try again later.") from e
+    clear_place_reviews(db, loc)  # the link may now point at a different place
+    for rv in data.get("reviews", []):
+        text = (rv.get("originalText") or rv.get("text") or {}).get("text", "")
+        upsert_review(db, business_id=loc.business_id, location_id=loc.id, source="places",
+                      external_id=rv["name"].rsplit("/", 1)[-1], rating=int(rv["rating"]), text=text,
+                      author_name=(rv.get("authorAttribution") or {}).get("displayName", ""),
+                      created_at=_ts(rv["publishTime"]))
+    db.commit()
+    return {"created": len(data.get("reviews", []))}
 
 
 def post_reply(db: Session, conn: GoogleConnection, loc: Location, review_external_id: str, text: str) -> dict:

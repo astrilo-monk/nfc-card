@@ -175,3 +175,30 @@ def test_admin_password_follows_env(monkeypatch):
     monkeypatch.setattr(get_settings(), "admin_password", "rotated-password")
     assert make_client().post("/api/v1/auth/login", json={"username": "admin", "password": "admin"}).status_code == 401
     assert make_client().post("/api/v1/auth/login", json={"username": "admin", "password": "rotated-password"}).status_code == 200
+
+
+def test_partner_admin_kill_switch():
+    admin = admin_client()
+    assert admin.get("/api/v1/auth/me").json()["is_main_admin"] is True
+    r = admin.post("/api/v1/admin/partners", json={"username": "partner", "password": "partner-pass-1", "name": "Rahul"})
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+    partner = client_login("partner", "partner-pass-1")
+    me = partner.get("/api/v1/auth/me").json()
+    assert me["is_admin"] is True and me["is_main_admin"] is False
+    biz = new_business(partner)  # the money side: shops, plans, pausing
+    assert partner.patch(f"/api/v1/admin/businesses/{biz['id']}", json={"plan": "pro"}).status_code == 200
+    # A partner can't manage partners, so can't switch themselves back on or lock you out.
+    assert partner.get("/api/v1/admin/partners").status_code == 403
+    assert partner.patch(f"/api/v1/admin/partners/{pid}", json={"is_active": True}).status_code == 403
+    assert partner.post("/api/v1/admin/partners", json={"username": "x-partner", "password": "partner-pass-1"}).status_code == 403
+    main_id = admin.get("/api/v1/auth/me").json()["id"]
+    assert admin.patch(f"/api/v1/admin/partners/{main_id}", json={"is_active": False}).status_code == 404
+    # Kill switch: signed out at once and can't sign back in.
+    assert admin.patch(f"/api/v1/admin/partners/{pid}", json={"is_active": False}).json()["is_active"] is False
+    assert partner.get("/api/v1/admin/businesses").status_code == 401
+    assert make_client().post("/api/v1/auth/login", json={"username": "partner", "password": "partner-pass-1"}).status_code == 401
+    # Shops they created keep running; switching back on restores access.
+    assert client_login().get("/api/v1/businesses").status_code == 200
+    admin.patch(f"/api/v1/admin/partners/{pid}", json={"is_active": True})
+    assert client_login("partner", "partner-pass-1").get("/api/v1/admin/businesses").status_code == 200

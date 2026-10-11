@@ -39,6 +39,11 @@ def run_job(job_id: str, business_id: str) -> None:
                 _report(db, job)
             elif job.kind == "google_sync":
                 _sync(db, job)
+            elif job.kind == "places_import":
+                loc = db.get(Location, job.params["location_id"])
+                if loc is None or loc.business_id != business_id:
+                    raise google_api.GoogleError("Location not found.")
+                job.result = google_api.import_place_reviews(db, loc)
             job.status = "done"
         except google_api.GoogleError as e:
             db.rollback()
@@ -51,6 +56,16 @@ def run_job(job_id: str, business_id: str) -> None:
         db.commit()
     finally:
         db.close()
+
+
+def queue_places_import(db, background, loc: Location, user_id: str | None) -> None:
+    """Pull existing Google reviews for a just-saved review link. Commit before the response is sent."""
+    if not (get_settings().google_places_api_key and loc.google_review_url) or loc.google_location_name:
+        return  # off, no link, or Business Profile sync already brings the full history
+    job = Job(business_id=loc.business_id, kind="places_import", params={"location_id": loc.id}, created_by=user_id)
+    db.add(job)
+    db.flush()
+    background.add_task(run_job, job.id, loc.business_id)
 
 
 def _report(db, job: Job) -> None:

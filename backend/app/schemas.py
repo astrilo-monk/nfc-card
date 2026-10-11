@@ -70,6 +70,7 @@ class UserOut(ORM):
     email: str  # login name (an email or a username)
     name: str
     is_admin: bool = False
+    is_main_admin: bool = False
 
 
 class UpdateMeIn(BaseModel):
@@ -355,6 +356,18 @@ class ClientIn(BaseModel):
     username: str = Username
     password: str = Field(min_length=8, max_length=128)
     name: str = Field("", max_length=120)
+
+
+class PartnerOut(ORM):
+    id: str
+    email: str
+    name: str
+    is_active: bool
+    created_at: datetime
+
+
+class PartnerUpdate(BaseModel):
+    is_active: bool
 
 
 class PasswordIn(BaseModel):

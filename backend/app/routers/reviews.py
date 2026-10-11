@@ -51,7 +51,7 @@ class _Filters:
                  sentiment: Literal["positive", "neutral", "negative"] | None = None,
                  date_from: date | None = None, date_to: date | None = None,
                  responded: bool | None = None, q: str | None = Query(None, max_length=100),
-                 location_id: str | None = None, source: Literal["google", "csv", "sample", "qr"] | None = None,
+                 location_id: str | None = None, source: Literal["google", "csv", "sample", "qr", "places"] | None = None,
                  theme: str | None = Query(None, pattern=r"^[a-z_]{1,30}$")):
         self.args = (rating, sentiment, date_from, date_to, responded, q, location_id, source, theme)
 

@@ -5,27 +5,13 @@ backend:  cd backend
 frontend: cd frontend
 npm run dev
 
-Open http://localhost:5173/login
-Admin login:  admin / admin   (create shops + owner logins on the admin page)
-Restart the backend after updating code (alembic upgrade head adds new tables).
+local pass/user = admin
 
+OLD GOOGLE REVIEWS FROM THE REVIEW LINK
+---------------------------------------
+Add to backend\.env:
+GOOGLE_PLACES_API_KEY=your_key_here
 
-RUN TESTS
----------
-backend:  cd backend
-.venv\Scripts\python -m pytest
-
-frontend: cd frontend
-npm test
-
-
-GROQ AI
--------
-Create backend\.env with:
-AI_PROVIDER=groq
-AI_API_KEY=gsk_your_key_here
-AI_MODEL=llama-3.3-70b-versatile
-
-Restart the backend. Key from https://console.groq.com/keys
-
-Online (Render) + adding new customers: docs\DEPLOY_RENDER.md
+Key: https://console.cloud.google.com > enable "Places API (New)" (billing must be on) > Credentials > API key.
+Restart the backend. Saving a shop's Google review link then loads its existing Google reviews
+(Google gives at most 5). Connecting Google Business Profile in Settings later replaces them with all reviews.

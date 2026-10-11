@@ -2,13 +2,14 @@ export type Role = "owner" | "manager" | "viewer";
 export type Lang = "en" | "hi" | "bn";
 export type Tone = "natural" | "concise" | "detailed" | "professional";
 export type Sentiment = "positive" | "neutral" | "negative";
-export type Source = "google" | "csv" | "sample" | "qr";
+export type Source = "google" | "csv" | "sample" | "qr" | "places";
 
 export interface User {
   id: string;
   email: string;
   name: string;
   is_admin: boolean;
+  is_main_admin?: boolean;
 }
 
 export interface Business {
@@ -267,6 +268,14 @@ export interface ReviewFilters {
   sort?: "newest" | "oldest" | "lowest" | "highest";
   page?: number;
   page_size?: number;
+}
+
+export interface Partner {
+  id: string;
+  email: string;
+  name: string;
+  is_active: boolean;
+  created_at: string;
 }
 
 export interface AdminClient {

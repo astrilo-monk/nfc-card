@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db, utcnow
 from app.deps import SESSION_COOKIE, audit, client_ip, current_user, rate_limit
-from app.models import PasswordResetToken, User, UserSession
+from app.models import ADMIN_LOGIN, PasswordResetToken, User, UserSession
 from app.schemas import ChangePasswordIn, LoginIn, RegisterIn, ResetConfirmIn, ResetRequestIn, UpdateMeIn, UserOut
 from app.security import hash_password, hash_token, new_token, verify_password
 
@@ -26,9 +26,6 @@ def _start_session(db: Session, response: Response, user: User) -> None:
     db.add(UserSession(user_id=user.id, token_hash=hashed, expires_at=utcnow() + timedelta(days=s.session_days)))
     response.set_cookie(SESSION_COOKIE, raw, max_age=s.session_days * 86400, httponly=True,
                         secure=s.cookie_secure, samesite="lax", path="/")
-
-
-ADMIN_LOGIN = "admin@local.invalid"
 
 
 def _bootstrap_admin(db: Session, username: str, password: str) -> User | None:

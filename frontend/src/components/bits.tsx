@@ -6,7 +6,7 @@ import type { Review, Sentiment, Source } from "../lib/types";
 import { Badge, cx, Input, Select, Stars } from "./ui";
 
 export function SourceBadge({ source }: { source: Source }) {
-  return <Badge tone={source === "google" ? "blue" : source === "sample" ? "violet" : "gray"}>{SOURCE_LABELS[source]}</Badge>;
+  return <Badge tone={source === "google" || source === "places" ? "blue" : source === "sample" ? "violet" : "gray"}>{SOURCE_LABELS[source]}</Badge>;
 }
 
 export function SentimentBadge({ sentiment }: { sentiment: Sentiment }) {

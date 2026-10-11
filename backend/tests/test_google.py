@@ -7,8 +7,9 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
+from app.config import get_settings
 from app.db import utcnow
-from app.models import GoogleConnection
+from app.models import GoogleConnection, Job
 from app.security import decrypt
 from app.services import google_api
 from tests.conftest import make_client, register, system_session
@@ -20,6 +21,7 @@ class FakeGoogle:
         self.reviews_status = 200
         self.replies = []
         self.calls = []
+        self.searches = []
         self.review_pages = [
             {"reviews": [
                 {"reviewId": "rv1", "reviewer": {"displayName": "Asha"}, "starRating": "FIVE", "comment": "Friendly staff",
@@ -56,6 +58,28 @@ class FakeGoogle:
             body = json.loads(request.content)
             self.replies.append(body["comment"])
             return httpx.Response(200, json={"comment": body["comment"], "updateTime": "2025-06-01T00:00:00Z"})
+        # Review links redirect the way Google's do; then the Places API.
+        if url == "https://g.page/r/xyz/review":
+            return httpx.Response(302, headers={"location": "https://search.google.com/local/writereview?placeid=PID"})
+        if url.startswith("https://search.google.com/local/writereview"):
+            return httpx.Response(200, text="<html></html>")
+        if url == "https://goo.gl/evil":
+            return httpx.Response(302, headers={"location": "http://169.254.169.254/latest/meta-data/"})
+        if url == "https://maps.app.goo.gl/abc":
+            return httpx.Response(302, headers={"location": "https://www.google.com/maps/place/Sharma+General+Store/@22.57,88.36,17z/data=!3m1"})
+        if url.startswith("https://www.google.com/maps/place/"):
+            return httpx.Response(200, text="<html></html>")
+        if url == f"{google_api.PLACES_BASE}/places:searchText":
+            self.searches.append(json.loads(request.content))
+            return httpx.Response(200, json={"places": [{"id": "PID"}]})
+        if url == f"{google_api.PLACES_BASE}/places/PID":
+            assert request.headers["X-Goog-Api-Key"] == "places-key" and request.headers["X-Goog-FieldMask"] == "reviews"
+            return httpx.Response(200, json={"reviews": [
+                {"name": "places/PID/reviews/a1", "rating": 5, "publishTime": "2024-01-02T03:04:05.123456789Z",
+                 "text": {"text": "Great shop"}, "originalText": {"text": "बढ़िया दुकान"},
+                 "authorAttribution": {"displayName": "Meena"}},
+                {"name": "places/PID/reviews/a2", "rating": 3, "publishTime": "2024-02-02T03:04:05Z"},
+            ]})
         if url.startswith(f"{google_api.V4_BASE}/accounts/1/locations/9/reviews"):
             if self.reviews_status != 200:
                 return httpx.Response(self.reviews_status, json={"error": {"status": "PERMISSION_DENIED"}})
@@ -202,3 +226,52 @@ def test_disconnect_revokes_and_deletes_tokens(owner, fake_google):
     assert (("POST", google_api.REVOKE_URL)) in fake_google.calls
     with system_session() as db:
         assert db.query(GoogleConnection).count() == 0
+
+
+@pytest.fixture
+def places_key(monkeypatch):
+    monkeypatch.setattr(get_settings(), "google_places_api_key", "places-key")
+
+
+def _set_review_url(c, biz, url):
+    B = f"/api/v1/businesses/{biz['id']}"
+    loc = c.get(f"{B}/locations").json()[0]
+    assert c.patch(f"{B}/locations/{loc['id']}", json={"google_review_url": url}).status_code == 200
+    return c.get(f"{B}/reviews?sort=oldest").json()["items"]
+
+
+def test_saving_review_link_imports_existing_reviews_until_full_sync(owner, fake_google, places_key):
+    c, biz, _ = owner
+    reviews = _set_review_url(c, biz, "https://g.page/r/xyz/review")
+    assert [(r["source"], r["rating"], r["author_name"], r["text"]) for r in reviews] == [
+        ("places", 5, "Meena", "बढ़िया दुकान"), ("places", 3, "", "")]
+    assert fake_google.searches == []  # the redirect carried the place ID
+    # Saving again replaces the preview instead of duplicating it.
+    assert len(_set_review_url(c, biz, "https://search.google.com/local/writereview?placeid=PID")) == 2
+    # Business Profile sync brings the full history and drops the preview.
+    _connect(c, biz)
+    assert _link_and_sync(c, biz)["status"] == "done"
+    sources = {r["source"] for r in c.get(f"/api/v1/businesses/{biz['id']}/reviews").json()["items"]}
+    assert sources == {"google"}
+
+
+def test_maps_share_link_is_resolved_by_name_and_position(owner, fake_google, places_key):
+    c, biz, _ = owner
+    assert len(_set_review_url(c, biz, "https://maps.app.goo.gl/abc")) == 2
+    assert fake_google.searches == [{"textQuery": "Sharma General Store", "locationBias": {
+        "circle": {"center": {"latitude": 22.57, "longitude": 88.36}, "radius": 500.0}}}]
+
+
+def test_review_link_import_is_off_without_places_key(owner, fake_google):
+    c, biz, _ = owner
+    assert _set_review_url(c, biz, "https://g.page/r/xyz/review") == []
+    assert not any("places.googleapis.com" in u for _, u in fake_google.calls)
+
+
+def test_review_link_redirecting_off_google_is_not_followed(owner, fake_google, places_key):
+    c, biz, _ = owner
+    assert _set_review_url(c, biz, "https://goo.gl/evil") == []
+    assert not any("169.254" in u for _, u in fake_google.calls)
+    with system_session() as db:
+        job = db.query(Job).filter_by(kind="places_import").one()
+        assert job.status == "failed" and "outside Google" in job.error

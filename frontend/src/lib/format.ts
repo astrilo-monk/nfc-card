@@ -17,6 +17,7 @@ export const SOURCE_LABELS: Record<Source, string> = {
   csv: "CSV import",
   sample: "Sample data",
   qr: "QR page",
+  places: "Google (top 5)",
 };
 
 export const SENTIMENT_TONE: Record<Sentiment, "green" | "gray" | "red"> = {

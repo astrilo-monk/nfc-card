@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     # Google Business Profile
     google_client_id: str = ""
     google_client_secret: str = ""
+    # Places API (New) key: loads up to 5 existing reviews as soon as a review link is saved. Empty = off.
+    google_places_api_key: str = ""
 
     # Email (password reset). Empty smtp_host = print links to the server log (dev only).
     smtp_host: str = ""

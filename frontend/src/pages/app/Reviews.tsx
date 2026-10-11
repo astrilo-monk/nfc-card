@@ -94,7 +94,7 @@ export default function Reviews() {
               {Object.entries(THEME_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </Select>
             <Select aria-label="Source" className="sm:w-40" value={filters.source ?? ""} onChange={(e) => setFilters({ source: (e.target.value || undefined) as ReviewFilters["source"] })}>
-              <option value="">All sources</option><option value="google">Google</option><option value="csv">CSV import</option><option value="sample">Sample data</option><option value="qr">QR page</option>
+              <option value="">All sources</option><option value="google">Google</option><option value="csv">CSV import</option><option value="sample">Sample data</option><option value="qr">QR page</option><option value="places">Google (top 5)</option>
             </Select>
             <Input type="date" aria-label="From date" className="sm:w-auto" value={filters.date_from ?? ""} onChange={(e) => setFilters({ date_from: e.target.value || undefined })} />
             <Input type="date" aria-label="To date" className="sm:w-auto" value={filters.date_to ?? ""} onChange={(e) => setFilters({ date_to: e.target.value || undefined })} />

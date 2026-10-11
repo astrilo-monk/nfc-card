@@ -1,6 +1,6 @@
 import type {
   AdminBusiness, AdminBusinessIn, AdminClient, AIKey, Business, GoogleLocation, GoogleStatus, ImportResult, Insight, Job, Lang, Location, Member, Overview,
-  Page, PublicLink, Review, ReviewDetail, ReviewFilters, ReviewLink, ReviewResponse, Role, Term, ThemeStat, Tone,
+  Page, Partner, PublicLink, Review, ReviewDetail, ReviewFilters, ReviewLink, ReviewResponse, Role, Term, ThemeStat, Tone,
   Usage, User,
 } from "./types";
 
@@ -179,4 +179,8 @@ export const api = {
   adminAddAiKey: (id: string, body: { provider: string; model: string; api_key: string; base_url?: string; label?: string }) =>
     post<AIKey>(`/admin/businesses/${id}/ai-keys`, body),
   adminDeleteAiKey: (id: string, keyId: string) => del(`/admin/businesses/${id}/ai-keys/${keyId}`),
+  adminPartners: () => get<Partner[]>("/admin/partners"),
+  adminAddPartner: (body: { username: string; password: string; name?: string }) => post<Partner>("/admin/partners", body),
+  adminSwitchPartner: (id: string, is_active: boolean) => patch<Partner>(`/admin/partners/${id}`, { is_active }),
+  adminResetPartnerPassword: (id: string, password: string) => put<void>(`/admin/partners/${id}/password`, { password }),
 };

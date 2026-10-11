@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, ChevronDown, Copy, KeyRound, LogOut, Pause, Play, Plus, QrCode, Settings, Trash2, UserPlus } from "lucide-react";
+import { BarChart3, ChevronDown, Copy, KeyRound, LogOut, Pause, Play, Plus, Power, QrCode, Settings, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Logo } from "../../components/Logo";
 import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Skeleton, useToast } from "../../components/ui";
 import { api } from "../../lib/api";
 import { copyText, formatDate, formatDateTime } from "../../lib/format";
-import type { AdminBusiness, AdminBusinessIn, Lang } from "../../lib/types";
+import { useMe } from "../../lib/hooks";
+import type { AdminBusiness, AdminBusinessIn, Lang, Partner } from "../../lib/types";
 
 export const randomPassword = () => {
   const chars = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -19,6 +20,7 @@ export default function Admin() {
   const list = useQuery({ queryKey: ["admin-businesses"], queryFn: api.adminBusinesses });
   const [creating, setCreating] = useState(false);
   const logout = useMutation({ mutationFn: api.logout, onSettled: () => { qc.clear(); nav("/login", { replace: true }); } });
+  const isMainAdmin = !!useMe().data?.is_main_admin;
 
   return (
     <div className="min-h-dvh bg-ink-50">
@@ -40,6 +42,7 @@ export default function Admin() {
           ) : (
             <div className="space-y-4">{list.data.map((b) => <BusinessCard key={b.id} b={b} />)}</div>
           )}
+        {isMainAdmin && <Partners />}
       </main>
     </div>
   );
@@ -234,5 +237,59 @@ function AIKeys({ businessId, onChange }: { businessId: string; onChange: () => 
         <div><Button type="submit" variant="secondary" loading={add.isPending}><Plus className="size-4" /> Add key</Button></div>
       </form>
     </div>
+  );
+}
+
+function Partners() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const list = useQuery({ queryKey: ["admin-partners"], queryFn: api.adminPartners });
+  const [username, setUsername] = useState("");
+  const refresh = () => qc.invalidateQueries({ queryKey: ["admin-partners"] });
+  const add = useMutation({
+    mutationFn: () => { const password = randomPassword(); return api.adminAddPartner({ username, password }).then(() => password); },
+    onSuccess: async (password) => {
+      await copyText(`Login: ${window.location.origin}/login
+Username: ${username}
+Password: ${password}`);
+      toast("success", `Partner login created. Details copied. Password: ${password}`);
+      setUsername("");
+      refresh();
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  const toggle = useMutation({ mutationFn: (p: Partner) => api.adminSwitchPartner(p.id, !p.is_active), onSuccess: refresh,
+    onError: (e) => toast("error", e.message) });
+  const reset = useMutation({
+    mutationFn: (id: string) => { const password = randomPassword(); return api.adminResetPartnerPassword(id, password).then(() => password); },
+    onSuccess: async (password) => { await copyText(password); toast("success", `New password copied: ${password}`); },
+  });
+  return (
+    <Card className="mt-10">
+      <CardHeader title={<span className="flex items-center gap-2"><ShieldCheck className="size-4" /> Partner admins</span>}
+        description="Full admin access to every shop. Only you can add them or switch them off. Off signs them out everywhere at once." />
+      <ul className="divide-y divide-ink-100">
+        {list.data?.length === 0 && <li className="px-5 py-3 text-sm text-ink-500">No partners yet.</li>}
+        {list.data?.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+            <span className="flex items-center gap-2 text-sm font-medium">
+              {p.email} {p.is_active ? <Badge tone="green">On</Badge> : <Badge tone="red">Switched off</Badge>}
+            </span>
+            <span className="flex gap-1">
+              <Button size="sm" variant="ghost" onClick={() => window.confirm(`Reset password for ${p.email}? They'll be signed out.`) && reset.mutate(p.id)}>Reset password</Button>
+              <Button size="sm" variant={p.is_active ? "secondary" : "primary"} loading={toggle.isPending && toggle.variables?.id === p.id}
+                onClick={() => (!p.is_active || window.confirm(`Switch off ${p.email}? They'll be signed out now and can't sign in until you switch them back on. Shops keep working.`)) && toggle.mutate(p)}>
+                <Power className="size-3.5" /> {p.is_active ? "Switch off" : "Switch on"}
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <form className="flex gap-2 border-t border-ink-100 p-5" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+        <Input aria-label="Partner username" required minLength={3} pattern="[a-z0-9][a-z0-9._@\-]{2,63}" placeholder="Partner's username"
+          value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
+        <Button type="submit" variant="secondary" className="shrink-0" loading={add.isPending}><UserPlus className="size-4" /> Add partner</Button>
+      </form>
+    </Card>
   );
 }
