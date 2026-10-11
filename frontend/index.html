@@ -2,13 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0f766e" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#082a22" />
+    <meta name="description" content="Collect genuine Google reviews and hear complaints first, with a QR code at your counter." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>ReviewPilot</title>
+    <style>
+      /* Shown instantly while the app downloads on slow networks; React replaces #root's contents. */
+      html { background: #f4f6f5; }
+      .boot { min-height: 100dvh; display: grid; place-items: center; }
+      .boot svg { width: 44px; height: 44px; animation: boot 1.2s ease-in-out infinite; }
+      @keyframes boot { 50% { opacity: .55; transform: scale(.94); } }
+      @media (prefers-reduced-motion: reduce) { .boot svg { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status" aria-label="Loading">
+        <svg viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#0f5f4c"/><path fill="#f2a516" d="m22 11 3.4 6.9 7.6 1.1-5.5 5.4 1.3 7.6L22 28.4 15.2 32l1.3-7.6L11 19l7.6-1.1z"/></svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

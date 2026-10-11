@@ -8,14 +8,18 @@ import type { User } from "../lib/types";
 
 function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-ink-50 px-4 py-10">
-      <Link to="/" className="mb-8"><Logo /></Link>
-      <Card className="w-full max-w-sm p-6 sm:p-7">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-ink-500">{subtitle}</p>}
-        <div className="mt-6">{children}</div>
-      </Card>
-      {footer && <div className="mt-5 text-sm text-ink-600">{footer}</div>}
+    <div className="min-h-dvh bg-ink-50">
+      <div className="bg-brand-950 bg-[radial-gradient(120%_80%_at_50%_0%,rgb(242_165_22/0.12),transparent_60%)] px-4 pb-28 pt-8 sm:pt-14">
+        <Link to="/" className="mx-auto block w-fit"><Logo onDark /></Link>
+      </div>
+      <div className="-mt-20 flex flex-col items-center px-4 pb-10">
+        <Card className="w-full max-w-sm p-6 shadow-raise sm:p-8">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em]">{title}</h1>
+          {subtitle && <p className="mt-1.5 text-sm leading-relaxed text-ink-500">{subtitle}</p>}
+          <div className="mt-7">{children}</div>
+        </Card>
+        {footer && <div className="mt-6 text-sm text-ink-600">{footer}</div>}
+      </div>
     </div>
   );
 }

@@ -25,11 +25,12 @@ export default function Settings() {
     <>
       <PageHeader title="Settings" />
       <div className="grid gap-6 lg:grid-cols-[13rem_1fr]">
-        <nav aria-label="Settings sections" className="-mx-1 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:overflow-visible">
+        {/* Phones: a sideways-scrolling row that fades at the edge, so it's clear there's more. */}
+        <nav aria-label="Settings sections" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [mask-image:linear-gradient(90deg,#000_85%,transparent)] sm:mx-0 sm:px-0 lg:flex-col lg:overflow-visible lg:[mask-image:none]">
           {TABS.map((t) => (
             <button key={t.id} onClick={() => setSp({ tab: t.id }, { replace: true })} aria-current={tab === t.id ? "page" : undefined}
-              className={cx("whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-medium",
-                tab === t.id ? "bg-white text-ink-900 shadow-sm ring-1 ring-ink-200" : "text-ink-600 hover:bg-ink-100")}>
+              className={cx("shrink-0 whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-sm font-medium transition-colors",
+                tab === t.id ? "bg-white text-ink-900 shadow-card ring-1 ring-ink-200" : "text-ink-600 hover:bg-ink-100 hover:text-ink-900")}>
               {t.label}
             </button>
           ))}
@@ -66,8 +67,8 @@ function Section({ title, description, children, footer }: { title: string; desc
   return (
     <Card>
       <CardHeader title={title} description={description} />
-      <div className="space-y-5 p-5">{children}</div>
-      {footer && <div className="flex justify-end gap-2 border-t border-ink-100 px-5 py-3">{footer}</div>}
+      <div className="space-y-5 p-5 sm:p-6">{children}</div>
+      {footer && <div className="flex justify-end gap-2 rounded-b-2xl border-t border-ink-100 bg-ink-50/60 px-5 py-3 sm:px-6">{footer}</div>}
     </Card>
   );
 }
@@ -78,6 +79,8 @@ function ProfileTab() {
   const business = useBusiness().data!;
   const canEdit = useCan("manager");
   const isOwner = useCan("owner");
+  const me = useMe().data;
+  const canDelete = isOwner && (!me?.is_admin || me.is_main_admin);
   const save = useBusinessSave();
   const [f, setF] = useState(business);
   useEffect(() => setF(business), [business]);
@@ -114,7 +117,7 @@ function ProfileTab() {
         </Section>
       </form>
       <LogoSection />
-      {isOwner && <DangerZone />}
+      {canDelete && <DangerZone />}
     </>
   );
 }
@@ -135,7 +138,7 @@ function LogoSection() {
           : <div className="grid size-16 place-items-center rounded-xl bg-ink-100 text-xs text-ink-400">No logo</div>}
         {canEdit && (
           <div className="flex gap-2">
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-white px-4 text-sm font-medium shadow-sm ring-1 ring-inset ring-ink-200 hover:bg-ink-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-600">
+            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-[10px] bg-white px-4 text-sm font-semibold shadow-card ring-1 ring-inset ring-ink-200 hover:bg-ink-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-600">
               <Upload className="size-4" /> {upload.isPending ? "Uploading…" : "Upload"}
               <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
                 onChange={(e) => { const file = e.target.files?.[0]; if (file) upload.mutate(file); e.target.value = ""; }} />

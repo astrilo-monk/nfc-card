@@ -2,14 +2,15 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { pct } from "../lib/format";
 import type { SeriesPoint, Sentiment, ThemeStat } from "../lib/types";
 
-// Validated reference palette (dataviz skill): single-series blue; diverging blue <-> red with gray midpoint.
+// Single series in the brand green. Sentiment diverges blue <-> red with a gray midpoint (not green <-> red,
+// the pair colour-blind readers confuse most).
 export const VIZ = {
-  series: "#2a78d6",
+  series: "#187a60",
   positive: "#2a78d6",
-  neutral: "#cfcec8",
+  neutral: "#c3cac6",
   negative: "#e34948",
-  grid: "#ecebe6",
-  axis: "#8a8982",
+  grid: "#eaeeec",
+  axis: "#949c98",
 };
 
 const periodLabel = (p: string, g: "week" | "month") =>
@@ -18,8 +19,8 @@ const periodLabel = (p: string, g: "week" | "month") =>
     : new Date(`${p}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 const tooltipStyle = {
-  contentStyle: { borderRadius: 8, border: "1px solid #e2e2dc", boxShadow: "0 8px 24px -12px rgba(0,0,0,.25)", fontSize: 13 },
-  labelStyle: { color: "#1a1a17", fontWeight: 600, marginBottom: 2 },
+  contentStyle: { borderRadius: 12, border: "1px solid #dde2df", boxShadow: "0 12px 32px -16px rgba(21,26,24,.3)", fontSize: 13 },
+  labelStyle: { color: "#151a18", fontWeight: 600, marginBottom: 2 },
 };
 
 export function VolumeChart({ series, granularity }: { series: SeriesPoint[]; granularity: "week" | "month" }) {

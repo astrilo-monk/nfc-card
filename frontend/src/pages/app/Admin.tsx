@@ -24,13 +24,15 @@ export default function Admin() {
 
   return (
     <div className="min-h-dvh bg-ink-50">
-      <header className="border-b border-ink-200 bg-white">
+      <header className="bg-brand-950 text-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
-          <span className="flex items-center gap-3"><Logo /> <Badge tone="brand">Admin</Badge></span>
-          <Button variant="ghost" size="sm" onClick={() => logout.mutate()}><LogOut className="size-4" /> Sign out</Button>
+          <span className="flex items-center gap-3"><Logo onDark /> <span className="rounded-full bg-star/15 px-2.5 py-0.5 text-xs font-semibold text-star ring-1 ring-inset ring-star/30">Admin</span></span>
+          <button onClick={() => logout.mutate()} className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-white/70 hover:bg-white/10 hover:text-white">
+            <LogOut className="size-4" aria-hidden /> Sign out
+          </button>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
         <PageHeader title="Businesses" description="Every shop you rent ReviewPilot to. Clients only see their own reviews, insights, complaints and reports."
           actions={!creating && <Button onClick={() => setCreating(true)}><Plus className="size-4" /> New business</Button>} />
         {creating && <NewBusiness onDone={() => setCreating(false)} />}
@@ -101,7 +103,10 @@ function NewBusiness({ onDone }: { onDone: () => void }) {
   );
 }
 
+const LINK_BTN = "inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-[13px] font-semibold text-ink-800 shadow-card ring-1 ring-inset ring-ink-200 hover:bg-ink-50 hover:ring-ink-300";
+
 function BusinessCard({ b }: { b: AdminBusiness }) {
+  const isMainAdmin = !!useMe().data?.is_main_admin;
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -109,40 +114,44 @@ function BusinessCard({ b }: { b: AdminBusiness }) {
   const pause = useMutation({ mutationFn: () => api.adminUpdateBusiness(b.id, { is_paused: !b.is_paused }), onSuccess: refresh });
   return (
     <Card>
-      <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 px-5 py-5 sm:px-6 md:flex-row md:items-center md:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold">{b.name}</h2>
+            <h2 className="text-lg font-semibold tracking-[-0.015em]">{b.name}</h2>
             {b.is_paused ? <Badge tone="red">Paused</Badge> : <Badge tone="green">Active</Badge>}
             {b.open_complaints > 0 && <Badge tone="amber">{b.open_complaints} open complaint{b.open_complaints === 1 ? "" : "s"}</Badge>}
           </div>
-          <p className="mt-0.5 text-sm text-ink-500">
-            {[b.category, `${b.review_count} review${b.review_count === 1 ? "" : "s"}`, `since ${formatDate(b.created_at)}`, b.clients.map((c) => c.username).join(", ")].filter(Boolean).join(" · ")}
-          </p>
+          <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-500">
+            {b.category && <div><dt className="sr-only">Category</dt><dd>{b.category}</dd></div>}
+            <div><dt className="sr-only">Reviews</dt><dd className="tabular"><span className="font-medium text-ink-800">{b.review_count}</span> review{b.review_count === 1 ? "" : "s"}</dd></div>
+            <div><dt className="sr-only">Created</dt><dd>Since {formatDate(b.created_at)}</dd></div>
+            {b.clients.length > 0 && <div><dt className="sr-only">Owner logins</dt><dd>Login: {b.clients.map((c) => c.username).join(", ")}</dd></div>}
+          </dl>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to={`/app/b/${b.id}/overview`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-medium shadow-sm ring-1 ring-inset ring-ink-200 hover:bg-ink-50"><BarChart3 className="size-3.5" /> Dashboard</Link>
-          <Link to={`/app/b/${b.id}/qr`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-medium shadow-sm ring-1 ring-inset ring-ink-200 hover:bg-ink-50"><QrCode className="size-3.5" /> QR</Link>
-          <Link to={`/app/b/${b.id}/settings`} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-medium shadow-sm ring-1 ring-inset ring-ink-200 hover:bg-ink-50"><Settings className="size-3.5" /> Settings</Link>
+          <Link to={`/app/b/${b.id}/overview`} className={LINK_BTN}><BarChart3 className="size-3.5" /> Dashboard</Link>
+          <Link to={`/app/b/${b.id}/qr`} className={LINK_BTN}><QrCode className="size-3.5" /> QR</Link>
+          <Link to={`/app/b/${b.id}/settings`} className={LINK_BTN}><Settings className="size-3.5" /> Settings</Link>
           <Button size="sm" variant={b.is_paused ? "primary" : "secondary"} loading={pause.isPending}
             onClick={() => (b.is_paused || window.confirm(`Pause ${b.name}? The owner won't be able to log in. The QR page keeps working.`)) && pause.mutate()}>
             {b.is_paused ? <><Play className="size-3.5" /> Resume</> : <><Pause className="size-3.5" /> Pause</>}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
-            Logins & AI <ChevronDown className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+            {isMainAdmin ? "Logins & AI" : "Logins"} <ChevronDown className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
           </Button>
         </div>
       </div>
       {open && (
-        <div className="grid gap-6 border-t border-ink-100 p-5 lg:grid-cols-2">
+        <div className="grid gap-8 border-t border-ink-100 p-5 sm:p-6 lg:grid-cols-2">
           <Clients b={b} onChange={refresh} />
-          <AIKeys businessId={b.id} onChange={refresh} />
+          {isMainAdmin && <AIKeys businessId={b.id} onChange={refresh} />}
         </div>
       )}
       {b.qr_url && (
-        <div className="flex items-center gap-2 border-t border-ink-100 px-5 py-2.5 text-xs text-ink-500">
-          QR page: <span className="truncate">{b.qr_url}</span>
-          <button className="text-brand-700 hover:underline" onClick={async () => (await copyText(b.qr_url)) && toast("success", "Copied")}><Copy className="size-3.5" /></button>
+        <div className="flex items-center gap-2 rounded-b-2xl border-t border-ink-100 bg-ink-50/60 px-5 py-2.5 text-xs text-ink-500 sm:px-6">
+          <span className="shrink-0">Customer page</span> <span className="truncate font-medium text-ink-700">{b.qr_url}</span>
+          <button className="shrink-0 rounded-md p-1 text-brand-700 hover:bg-brand-50" aria-label="Copy customer page link"
+            onClick={async () => (await copyText(b.qr_url)) && toast("success", "Link copied")}><Copy className="size-3.5" /></button>
         </div>
       )}
     </Card>
@@ -264,16 +273,26 @@ Password: ${password}`);
     mutationFn: (id: string) => { const password = randomPassword(); return api.adminResetPartnerPassword(id, password).then(() => password); },
     onSuccess: async (password) => { await copyText(password); toast("success", `New password copied: ${password}`); },
   });
+  const rotate = useMutation({
+    mutationFn: api.adminRotatePartnerLogins,
+    onSuccess: async (rows) => {
+      await copyText(rows.map((r) => `${r.businesses.join(", ") || "(no shop)"}\nUsername: ${r.username}\nPassword: ${r.password}`).join("\n\n"));
+      toast("success", `${rows.length} password${rows.length === 1 ? "" : "s"} changed. New logins copied. Send each to its shop owner now; they're not shown again.`);
+      refresh();
+    },
+    onError: (e) => toast("error", e.message),
+  });
   return (
     <Card className="mt-10">
       <CardHeader title={<span className="flex items-center gap-2"><ShieldCheck className="size-4" /> Partner admins</span>}
-        description="Full admin access to every shop. Only you can add them or switch them off. Off signs them out everywhere at once." />
+        description={<>Manage every shop, but not AI keys, partners or deleting shops. Off signs them out everywhere at once. Can't sign in to switch someone off? Set <code>PARTNERS_DISABLED=true</code> on Render.</>} />
       <ul className="divide-y divide-ink-100">
         {list.data?.length === 0 && <li className="px-5 py-3 text-sm text-ink-500">No partners yet.</li>}
         {list.data?.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
             <span className="flex items-center gap-2 text-sm font-medium">
-              {p.email} {p.is_active ? <Badge tone="green">On</Badge> : <Badge tone="red">Switched off</Badge>}
+              {p.email} {p.blocked_by_setting ? <Badge tone="red">Off (server setting)</Badge>
+                : p.is_active ? <Badge tone="green">On</Badge> : <Badge tone="red">Switched off</Badge>}
             </span>
             <span className="flex gap-1">
               <Button size="sm" variant="ghost" onClick={() => window.confirm(`Reset password for ${p.email}? They'll be signed out.`) && reset.mutate(p.id)}>Reset password</Button>
@@ -282,6 +301,15 @@ Password: ${password}`);
                 <Power className="size-3.5" /> {p.is_active ? "Switch off" : "Switch on"}
               </Button>
             </span>
+            {p.known_logins.length > 0 && (
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span>Set the password of {p.known_logins.length} shop login{p.known_logins.length === 1 ? "" : "s"} (they may still know it): {p.known_logins.join(", ")}</span>
+                <Button size="sm" variant="secondary" loading={rotate.isPending && rotate.variables === p.id}
+                  onClick={() => window.confirm(`Give ${p.known_logins.join(", ")} new passwords? Their owners will be signed out and need the new password from you.`) && rotate.mutate(p.id)}>
+                  Change these passwords
+                </Button>
+              </div>
+            )}
           </li>
         ))}
       </ul>

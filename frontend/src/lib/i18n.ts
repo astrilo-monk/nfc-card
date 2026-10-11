@@ -17,6 +17,7 @@ export interface CustomerStrings {
   loadingOptions: string;
   pickOne: string;
   writeOwn: string;
+  aiHelp: string;
   yourReview: string;
   postOnGoogle: string;
   postHint: string;
@@ -43,6 +44,7 @@ export const STRINGS: Record<Lang, CustomerStrings> = {
     loadingOptions: "Getting options…",
     pickOne: "Pick one. You can edit it.",
     writeOwn: "Write my own",
+    aiHelp: "Get AI suggestions from what I wrote",
     yourReview: "Your review",
     postOnGoogle: "Copy & post on Google",
     postHint: "Tapping copies your review. On Google, pick the stars, paste it and tap Post.",
@@ -65,6 +67,7 @@ export const STRINGS: Record<Lang, CustomerStrings> = {
     loadingOptions: "विकल्प आ रहे हैं…",
     pickOne: "एक चुनें। आप इसे बदल सकते हैं।",
     writeOwn: "खुद लिखें",
+    aiHelp: "मेरे लिखे से AI सुझाव लें",
     yourReview: "आपका रिव्यू",
     postOnGoogle: "कॉपी करें और Google पर पोस्ट करें",
     postHint: "टैप करते ही आपका रिव्यू कॉपी हो जाएगा। Google पर स्टार चुनें, पेस्ट करें और Post दबाएं।",
@@ -87,6 +90,7 @@ export const STRINGS: Record<Lang, CustomerStrings> = {
     loadingOptions: "বিকল্প আসছে…",
     pickOne: "একটি বেছে নিন। বদলাতেও পারেন।",
     writeOwn: "নিজেই লিখব",
+    aiHelp: "আমার লেখা থেকে AI পরামর্শ নিন",
     yourReview: "আপনার রিভিউ",
     postOnGoogle: "কপি করে Google-এ পোস্ট করুন",
     postHint: "ট্যাপ করলেই আপনার রিভিউ কপি হবে। Google-এ তারা বেছে নিন, পেস্ট করুন এবং Post চাপুন।",

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { RangePicker, RangeNote, ReviewRow, StatTile } from "../../components/bits";
 import { RatingBars, RatingTrendChart, SentimentBar, VolumeChart } from "../../components/charts";
-import { Alert, Button, Card, CardHeader, EmptyState, PageHeader, Skeleton, Stars, useToast } from "../../components/ui";
+import { Alert, Button, Card, CardHeader, cx, EmptyState, PageHeader, Skeleton, Stars, useToast } from "../../components/ui";
 import { api, type DateRange } from "../../lib/api";
 import { pct, presetRange } from "../../lib/format";
 import { useBid, useBusiness, useCan, useMe } from "../../lib/hooks";
@@ -43,7 +43,8 @@ export default function Overview() {
         )
       ) : d && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {/* One strip, hairline dividers: reads as a single summary rather than four separate boxes. */}
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-ink-200/80 shadow-card ring-1 ring-ink-200/80 lg:grid-cols-4">
             <StatTile label="Reviews" value={d.total} sub={<RangeNote range={range} />} />
             <StatTile label="Average rating" value={d.average_rating?.toFixed(2) ?? "—"}
               sub={d.average_rating ? <Stars rating={Math.round(d.average_rating)} /> : "No ratings in period"} />
@@ -102,7 +103,7 @@ export default function Overview() {
                 <p className="text-sm font-medium">QR page activity (all time)</p>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
                   {[["Page opens", d.qr_funnel.page_views], ["AI drafts", d.qr_funnel.drafts], ["Opened Google", d.qr_funnel.google_clicks]].map(([l, v]) => (
-                    <div key={l} className="rounded-lg bg-ink-50 px-2 py-3">
+                    <div key={l} className="rounded-xl bg-ink-50 px-2 py-3 ring-1 ring-inset ring-ink-200/60">
                       <dd className="text-xl font-semibold tabular-nums">{v}</dd>
                       <dt className="mt-0.5 text-xs text-ink-500">{l}</dt>
                     </div>
@@ -121,8 +122,8 @@ export default function Overview() {
 function OverviewSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
-      <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-72 rounded-xl" /><Skeleton className="h-72 rounded-xl" /></div>
+      <Skeleton className="h-32 rounded-2xl" />
+      <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-72 rounded-2xl" /><Skeleton className="h-72 rounded-2xl" /></div>
     </div>
   );
 }
@@ -146,21 +147,23 @@ function GettingStarted({ googleConnected }: { googleConnected: boolean }) {
   return (
     <Card>
       <EmptyState icon={<MessageSquareText className="size-5" />} title="No reviews yet">
-        Your dashboard fills in as reviews arrive. Here's how to get started:
+        {canEdit ? "Your dashboard fills in as reviews arrive. Here's how to get started:"
+          : "Your dashboard fills in as customers scan your QR code and leave reviews."}
       </EmptyState>
-      <ol className="mx-auto max-w-lg space-y-2 px-5 pb-6">
+      {canEdit && <ol className="mx-auto max-w-lg space-y-2 px-5 pb-6">
         {steps.map((s) => (
           <li key={s.title}>
-            <Link to={s.to} className="flex items-start gap-3 rounded-lg p-3 ring-1 ring-ink-200 hover:bg-ink-50">
-              {s.done ? <CheckCircle2 className="mt-0.5 size-5 text-brand-700" /> : <Circle className="mt-0.5 size-5 text-ink-300" />}
-              <span><span className="block text-sm font-medium">{s.title}</span><span className="text-sm text-ink-500">{s.body}</span></span>
+            <Link to={s.to} className="flex items-start gap-3 rounded-xl p-3.5 ring-1 ring-ink-200 transition-colors hover:bg-ink-50 hover:ring-ink-300">
+              {s.done ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-brand-700" /> : <Circle className="mt-0.5 size-5 shrink-0 text-ink-300" />}
+              <span><span className={cx("block text-sm font-semibold", s.done && "text-ink-500 line-through decoration-ink-300")}>{s.title}</span>
+                <span className="text-sm leading-relaxed text-ink-500">{s.body}</span></span>
             </Link>
           </li>
         ))}
-      </ol>
+      </ol>}
       {canEdit && (
         <div className="border-t border-ink-100 px-5 py-4 text-center text-sm text-ink-500">
-          Just exploring? <Button variant="ghost" size="sm" onClick={() => sample.mutate()} loading={sample.isPending}>Load clearly-labelled sample data</Button>
+          Just exploring? <Button variant="ghost" size="sm" onClick={() => sample.mutate()} loading={sample.isPending}>Load sample data</Button>
         </div>
       )}
     </Card>

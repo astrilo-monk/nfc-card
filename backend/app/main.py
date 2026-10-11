@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -58,6 +59,9 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Content-Type", "X-Requested-With"],
 )
+# Slow mobile networks: the app's JS/CSS shrink to about a third.
+# ponytail: compressed per request; pre-compress at build time if CPU ever matters.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
@@ -77,6 +81,9 @@ async def guard_and_log(request: Request, call_next):
         log.exception("unhandled error", extra={"request_id": rid, "method": request.method, "path": request.url.path})
         response = JSONResponse({"detail": "Something went wrong. Please try again."}, status_code=500)
     response.headers["X-Request-ID"] = rid
+    if request.url.path.startswith("/assets/") and response.status_code == 200:
+        # Built files have a content hash in their name, so a browser can keep them forever.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "DENY")

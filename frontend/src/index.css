@@ -5,29 +5,36 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari",
     "Noto Sans Bengali", "Helvetica Neue", Arial, sans-serif;
 
-  --color-brand-50: #effaf8;
-  --color-brand-100: #d5f2ec;
-  --color-brand-200: #abe4d9;
-  --color-brand-500: #14a38f;
-  --color-brand-600: #0d8a79;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
-  --color-brand-900: #123f3c;
+  /* Deep shop-sign green; marigold for stars (the one loud colour); cool porcelain neutrals. */
+  --color-brand-50: #eef7f3;
+  --color-brand-100: #d6ece3;
+  --color-brand-200: #acd8c7;
+  --color-brand-500: #2b8f73;
+  --color-brand-600: #187a60;
+  --color-brand-700: #0f5f4c;
+  --color-brand-800: #0c4c3d;
+  --color-brand-900: #0a3a2f;
+  --color-brand-950: #082a22;
 
-  --color-ink-50: #f7f7f5;
-  --color-ink-100: #efefeb;
-  --color-ink-200: #e2e2dc;
-  --color-ink-300: #c9c9c1;
-  --color-ink-400: #9b9b92;
-  --color-ink-500: #6f6f67;
-  --color-ink-600: #55554f;
-  --color-ink-700: #3e3e39;
-  --color-ink-800: #2a2a26;
-  --color-ink-900: #1a1a17;
+  --color-ink-50: #f4f6f5;
+  --color-ink-100: #eaeeec;
+  --color-ink-200: #dde2df;
+  --color-ink-300: #c3cac6;
+  --color-ink-400: #949c98;
+  --color-ink-500: #636b67;
+  --color-ink-600: #4c5450;
+  --color-ink-700: #373e3b;
+  --color-ink-800: #242a27;
+  --color-ink-900: #151a18;
 
-  --color-star: #f5a524;
-  --shadow-card: 0 1px 2px rgb(26 26 23 / 0.04), 0 1px 3px rgb(26 26 23 / 0.06);
-  --shadow-pop: 0 10px 30px -10px rgb(26 26 23 / 0.25);
+  --color-star: #f2a516;
+  --color-marigold-50: #fff7e6;
+  --color-marigold-100: #ffecbf;
+  --color-marigold-700: #9a5b00;
+
+  --shadow-card: 0 1px 0 rgb(21 26 24 / 0.03), 0 1px 2px rgb(21 26 24 / 0.05);
+  --shadow-raise: 0 1px 2px rgb(21 26 24 / 0.06), 0 12px 32px -16px rgb(21 26 24 / 0.22);
+  --shadow-pop: 0 18px 48px -18px rgb(21 26 24 / 0.35);
 }
 
 @layer base {
@@ -37,6 +44,16 @@
   }
   body {
     @apply bg-ink-50 text-ink-900 antialiased;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3 {
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  /* Numbers line up in tables and stat rows. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-brand-600;

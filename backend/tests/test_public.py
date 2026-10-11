@@ -171,3 +171,24 @@ def test_retention_purge_of_suggestion_logs(owner):
             row.created_at = utcnow() - timedelta(days=400)
         db.commit()
     assert purge_expired()["drafts"] == 1
+
+
+def test_built_frontend_is_compressed_and_cached(tmp_path, monkeypatch):
+    """Slow connections: assets are gzipped and cached forever (hashed names); index.html is always revalidated."""
+    import importlib
+
+    import app.main as main
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<!doctype html><div id=root></div>")
+    (tmp_path / "assets" / "index-abc123.js").write_text("console.log('x');" * 500)
+    monkeypatch.setattr(main.get_settings(), "static_dir", str(tmp_path))
+    try:
+        from fastapi.testclient import TestClient
+        c = TestClient(importlib.reload(main).app)
+        r = c.get("/assets/index-abc123.js", headers={"Accept-Encoding": "gzip"})
+        assert r.status_code == 200 and r.headers["content-encoding"] == "gzip"
+        assert "immutable" in r.headers["cache-control"]
+        assert c.get("/r/some-slug").headers["cache-control"] == "no-cache"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(main)

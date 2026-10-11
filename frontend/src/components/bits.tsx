@@ -18,10 +18,10 @@ export function ReviewRow({ review, onOpen, compact }: { review: Review; onOpen?
   const Tag = onOpen ? "button" : "div";
   return (
     <Tag type={onOpen ? "button" : undefined} onClick={onOpen}
-      className={cx("block w-full px-5 py-4 text-left", onOpen && "transition-colors hover:bg-ink-50 focus-visible:bg-ink-50")}>
+      className={cx("block w-full px-5 py-4 text-left sm:px-6", onOpen && "transition-colors hover:bg-ink-50 focus-visible:bg-ink-50")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Stars rating={review.rating} />
-        <span className="text-sm font-medium text-ink-900">{review.author_name || "Anonymous"}</span>
+        <span className="text-sm font-semibold text-ink-900">{review.author_name || "Anonymous"}</span>
         <span className="text-xs text-ink-400" title={formatDate(review.review_created_at)}>{relativeTime(review.review_created_at)}</span>
         <span className="ml-auto flex gap-1.5">
           {review.source !== "google" && <SourceBadge source={review.source} />}
@@ -96,10 +96,10 @@ export function RangeNote({ range, count }: { range: DateRange; count?: number }
 
 export function StatTile({ label, value, sub, children }: { label: string; value: React.ReactNode; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="rounded-xl bg-white p-5 shadow-card ring-1 ring-ink-200/70">
-      <p className="text-sm text-ink-500">{label}</p>
-      <p className="mt-1.5 text-[28px] font-semibold leading-none tracking-tight tabular-nums text-ink-900">{value}</p>
-      {sub && <div className="mt-2 text-xs text-ink-500">{sub}</div>}
+    <div className="bg-white p-5 sm:p-6">
+      <p className="text-sm font-medium text-ink-500">{label}</p>
+      <p className="mt-2 text-[30px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink-900 sm:text-[34px]">{value}</p>
+      {sub && <div className="mt-2.5 text-xs leading-relaxed text-ink-500">{sub}</div>}
       {children}
     </div>
   );

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReviewFlow } from "../pages/ReviewPage";
@@ -59,6 +59,20 @@ describe("happy customer (4-5 stars)", () => {
     expect(screen.getByRole("link", { name: /copy & post on google/i })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("can ask AI to turn what they wrote into review options", async () => {
+    const user = setup();
+    await user.click(screen.getByLabelText(/^5 –/));
+    await user.click(screen.getByRole("button", { name: "Friendly staff" }));
+    await user.click(screen.getByRole("button", { name: /write my own/i }));
+    await user.type(screen.getByLabelText("Your review"), "staff v nice, quick billing");
+    await user.click(screen.getByRole("button", { name: /get ai suggestions/i }));
+    await user.click(await screen.findByRole("radio", { name: "Great visit." }));
+    expect(bodyOf("/api/v1/public/links/abc12345/suggestions"))
+      .toEqual({ rating: 5, liked: ["staff"], text: "staff v nice, quick billing", language: "en" });
+    expect(screen.getByLabelText("Your review")).toHaveValue("Great visit.");
+    expect(screen.queryByRole("button", { name: /get ai suggestions/i })).not.toBeInTheDocument();
+  });
 });
 
 describe("unhappy customer (1-3 stars)", () => {
@@ -86,7 +100,7 @@ describe("unhappy customer (1-3 stars)", () => {
 
 it("switches language", async () => {
   const user = setup();
-  await user.selectOptions(screen.getByLabelText("Language"), "hi");
+  await user.click(within(screen.getByRole("radiogroup", { name: "Language" })).getByRole("radio", { name: "हिन्दी" }));
   expect(screen.getByText("Sharma Store पर आपका अनुभव कैसा रहा?")).toBeInTheDocument();
   await user.click(screen.getByLabelText(/^2 –/));
   expect(screen.getByRole("button", { name: "बिलिंग" })).toBeInTheDocument();
