@@ -24,3 +24,30 @@ def test_migration_matches_models(tmp_path, monkeypatch):
         command.downgrade(cfg, "base")
     finally:
         app_config.get_settings.cache_clear()
+
+
+def test_migrations_keep_existing_rows(tmp_path, monkeypatch):
+    """Rebuilding a SQLite table must not cascade-delete its children (users -> memberships)."""
+    import sqlite3
+
+    path = tmp_path / "m.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{path.as_posix()}")
+    app_config.get_settings.cache_clear()
+    try:
+        cfg = Config("alembic.ini")
+        command.upgrade(cfg, "0002")
+        db = sqlite3.connect(path)
+        db.execute("INSERT INTO users (id, email, name, password_hash, is_active, is_admin, created_at) "
+                   "VALUES ('u1', 'owner', 'O', 'x', 1, 0, '2026-01-01')")
+        db.execute("INSERT INTO businesses (id, name, category, phone, email, website, address, brand_color, welcome_message, "
+                   "default_language, default_tone, reply_tone, plan, created_at, updated_at) "
+                   "VALUES ('b1', 'Shop', '', '', '', '', '', '#000000', '', 'en', 'natural', 'natural', 'free', '2026-01-01', '2026-01-01')")
+        db.execute("INSERT INTO business_memberships (id, business_id, user_id, role, created_at) VALUES ('m1', 'b1', 'u1', 'viewer', '2026-01-01')")
+        db.commit()
+        db.close()
+        command.upgrade(cfg, "head")
+        db = sqlite3.connect(path)
+        assert db.execute("SELECT count(*) FROM business_memberships").fetchone()[0] == 1
+        db.close()
+    finally:
+        app_config.get_settings.cache_clear()

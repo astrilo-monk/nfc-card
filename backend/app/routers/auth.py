@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db, utcnow
-from app.deps import SESSION_COOKIE, audit, client_ip, current_user, rate_limit
+from app.deps import SESSION_COOKIE, audit, can_sign_in, client_ip, current_user, rate_limit
 from app.models import ADMIN_LOGIN, PasswordResetToken, User, UserSession
 from app.schemas import ChangePasswordIn, LoginIn, RegisterIn, ResetConfirmIn, ResetRequestIn, UpdateMeIn, UserOut
 from app.security import hash_password, hash_token, new_token, verify_password
@@ -79,8 +79,10 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if not user:
         verify_password(body.password, _DUMMY_HASH)  # same work either way: no account enumeration by timing
         raise HTTPException(401, "Incorrect email or password")
-    if not verify_password(body.password, user.password_hash) or not user.is_active:
+    if not verify_password(body.password, user.password_hash) or not can_sign_in(user):
         raise HTTPException(401, "Incorrect email or password")
+    if user.is_main_admin and not hmac.compare_digest(identifier.lower().encode(), get_settings().admin_username.lower().encode()):
+        raise HTTPException(401, "Incorrect email or password")  # main admin: env username/password only
     _start_session(db, response, user)
     audit(db, "user.login", user_id=user.id)
     db.commit()
@@ -113,6 +115,7 @@ def change_password(body: ChangePasswordIn, request: Request, response: Response
                     user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not verify_password(body.current_password, user.password_hash):
         raise HTTPException(400, "Current password is incorrect")
+    # credentials_by stays: whoever knew the old password could be the one changing it.
     user.password_hash = hash_password(body.new_password)
     db.execute(delete(UserSession).where(UserSession.user_id == user.id))  # sign out other devices
     _start_session(db, response, user)

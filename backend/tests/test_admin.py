@@ -202,3 +202,96 @@ def test_partner_admin_kill_switch():
     assert client_login().get("/api/v1/businesses").status_code == 200
     admin.patch(f"/api/v1/admin/partners/{pid}", json={"is_active": True})
     assert client_login("partner", "partner-pass-1").get("/api/v1/admin/businesses").status_code == 200
+
+
+def test_partner_cannot_take_over_admin_logins():
+    admin = admin_client()
+    main_id = admin.get("/api/v1/auth/me").json()["id"]
+    admin.post("/api/v1/admin/partners", json={"username": "partner", "password": "partner-pass-1"})
+    other = admin.post("/api/v1/admin/partners", json={"username": "partner2", "password": "partner-pass-2"}).json()["id"]
+    partner = client_login("partner", "partner-pass-1")
+    bid = new_business(partner)["id"]
+    for email, uid in (("admin@local.invalid", main_id), ("partner2", other)):
+        # Making an admin look like a shop login must not unlock the shop-login password reset or removal.
+        partner.post(f"/api/v1/businesses/{bid}/members", json={"email": email, "role": "viewer"})
+        assert partner.put(f"/api/v1/admin/businesses/{bid}/clients/{uid}/password", json={"password": "taken-over-1"}).status_code == 404
+        assert partner.delete(f"/api/v1/admin/businesses/{bid}/clients/{uid}").status_code == 404
+    # The main admin signs in only with the env username/password, never by its stored login name.
+    with system_session() as db:
+        from app.models import User
+        from app.security import hash_password
+        db.get(User, main_id).password_hash = hash_password("taken-over-1")
+        db.commit()
+    r = make_client().post("/api/v1/auth/login", json={"username": "admin@local.invalid", "password": "taken-over-1"})
+    assert r.status_code == 401
+    assert admin_client().get("/api/v1/auth/me").json()["is_main_admin"] is True
+
+
+# --- A rogue partner: every attack below must fail --------------------------------------------------------
+
+
+@pytest.fixture
+def rogue():
+    admin = admin_client()
+    pid = admin.post("/api/v1/admin/partners", json={"username": "partner", "password": "partner-pass-1"}).json()["id"]
+    return admin, client_login("partner", "partner-pass-1"), pid
+
+
+def test_server_setting_switches_partners_off_without_signing_in(rogue, monkeypatch):
+    admin, partner, _ = rogue
+    monkeypatch.setattr(get_settings(), "partners_disabled", True)
+    assert partner.get("/api/v1/admin/businesses").status_code == 401
+    assert make_client().post("/api/v1/auth/login", json={"username": "partner", "password": "partner-pass-1"}).status_code == 401
+    assert admin.get("/api/v1/admin/partners").json()[0]["blocked_by_setting"] is True
+    assert admin.get("/api/v1/admin/businesses").status_code == 200  # you are unaffected
+
+
+def test_logins_a_partner_knows_are_listed_and_can_be_rotated(rogue):
+    admin, partner, pid = rogue
+    mine = new_business(admin, "Real Shop", "realowner", "real-pass-123")
+    partner.put(f"/api/v1/admin/businesses/{mine['id']}/clients/{mine['clients'][0]['user_id']}/password", json={"password": "stolen-pass-1"})
+    theirs = new_business(partner, "Partner Shop", "backdoor", "backdoor-pass-1")
+    # Signing in as an owner and changing its password doesn't hide it from the list.
+    hidden = new_business(partner, "Hidden Shop", "hidden", "hidden-pass-1")
+    client_login("hidden", "hidden-pass-1").post("/api/v1/auth/change-password",
+                                                 json={"current_password": "hidden-pass-1", "new_password": "only-i-know-1"})
+    mine2 = new_business(admin, "Untouched Shop", "untouched", "untouched-pass-1")
+    admin.patch(f"/api/v1/admin/partners/{pid}", json={"is_active": False})
+    assert admin.get("/api/v1/admin/partners").json()[0]["known_logins"] == ["backdoor", "hidden", "realowner"]
+    rotated = admin.post(f"/api/v1/admin/partners/{pid}/logins/reset").json()
+    assert {r["username"]: r["businesses"] for r in rotated} == {
+        "backdoor": ["Partner Shop"], "hidden": ["Hidden Shop"], "realowner": ["Real Shop"]}
+    for username, old in (("realowner", "stolen-pass-1"), ("backdoor", "backdoor-pass-1"), ("hidden", "only-i-know-1")):
+        assert make_client().post("/api/v1/auth/login", json={"username": username, "password": old}).status_code == 401
+    new = next(r for r in rotated if r["username"] == "realowner")["password"]
+    assert client_login("realowner", new).get("/api/v1/businesses").status_code == 200
+    assert client_login("untouched", "untouched-pass-1")  # a login only you set is left alone
+    assert admin.get("/api/v1/admin/partners").json()[0]["known_logins"] == []
+    assert theirs and hidden and mine2
+
+
+def test_partner_cannot_delete_a_shop_but_you_can(rogue):
+    admin, partner, _ = rogue
+    bid = new_business(admin)["id"]
+    assert partner.delete(f"/api/v1/businesses/{bid}").status_code == 403
+    assert admin.delete(f"/api/v1/businesses/{bid}").status_code == 204
+
+
+@pytest.mark.parametrize("url", ["http://localhost@169.254.169.254", "https://localhost@169.254.169.254", "https://10.0.0.5",
+                                 "https://[::1]/v1", "http://localhost.evil.example", "https://metadata.google.internal", "https://intranet"])
+def test_ai_keys_are_yours_and_cannot_reach_internal_addresses(rogue, url):
+    admin, partner, _ = rogue
+    bid = new_business(admin)["id"]
+    body = {"provider": "openai_compatible", "model": "m", "api_key": "k" * 10, "base_url": "https://openrouter.ai/api/v1"}
+    assert partner.post(f"/api/v1/admin/businesses/{bid}/ai-keys", json=body).status_code == 403
+    assert partner.get(f"/api/v1/admin/businesses/{bid}/ai-keys").status_code == 403
+    assert admin.post(f"/api/v1/admin/businesses/{bid}/ai-keys", json={**body, "base_url": url}).status_code == 422
+    assert admin.post(f"/api/v1/admin/businesses/{bid}/ai-keys", json=body).status_code == 201
+
+
+def test_partner_cannot_create_a_lookalike_of_your_username(rogue, monkeypatch):
+    _, partner, _ = rogue
+    monkeypatch.setattr(get_settings(), "admin_username", "Boss")
+    biz = new_business(partner)
+    r = partner.post(f"/api/v1/admin/businesses/{biz['id']}/clients", json={"username": "boss", "password": "boss-pass-12"})
+    assert r.status_code == 409

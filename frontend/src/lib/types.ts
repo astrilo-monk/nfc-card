@@ -276,6 +276,14 @@ export interface Partner {
   name: string;
   is_active: boolean;
   created_at: string;
+  blocked_by_setting: boolean;
+  known_logins: string[];
+}
+
+export interface RotatedLogin {
+  username: string;
+  password: string;
+  businesses: string[];
 }
 
 export interface AdminClient {

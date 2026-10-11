@@ -49,6 +49,9 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     # Platform admin (you): sees and manages every business. Clients are per-business "viewer" members.
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # The admin who last set this login's password. Only another admin-set password replaces it: a self-service
+    # change can't prove the real owner made it (anyone who knew the password could have).
+    credentials_by: Mapped[str | None] = mapped_column(String(32), ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = _created()
 
     @property

@@ -98,6 +98,8 @@ def update_business(body: BusinessUpdate, t: Tenant = Depends(member("manager"))
 
 @router.delete("/businesses/{business_id}", status_code=204)
 def delete_business(t: Tenant = Depends(member("owner")), db: Session = Depends(get_db)):
+    if t.user.is_admin and not t.user.is_main_admin:
+        raise HTTPException(403, "Only the main admin can delete a business. Pause it instead.")
     db.delete(t.business)
     db.commit()
 

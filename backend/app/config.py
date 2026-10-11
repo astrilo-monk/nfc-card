@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     admin_password: str = "admin"
     # Public self-registration. Off: the admin creates every client login.
     allow_signup: bool = False
+    # Kill switch for every partner admin, set in the host's dashboard: works even if you can't sign in.
+    partners_disabled: bool = False
     # Built frontend to serve from the API (single-service deploys). Empty = API only.
     static_dir: str = ""
 
@@ -55,6 +57,11 @@ class Settings(BaseSettings):
     # Retention (days)
     draft_retention_days: int = 30
     report_retention_days: int = 30
+
+    @field_validator("partners_disabled", mode="before")
+    @classmethod
+    def _blank_is_off(cls, v):
+        return v.strip() or False if isinstance(v, str) else v  # an empty dashboard field must not crash startup
 
     @field_validator("admin_username", "admin_password")
     @classmethod

@@ -1,8 +1,11 @@
+import ipaddress
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Generic, Literal, TypeVar
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from app.config import get_settings
 
 Lang = Literal["en", "hi", "bn"]
 Tone = Literal["natural", "concise", "detailed", "professional"]
@@ -364,6 +367,14 @@ class PartnerOut(ORM):
     name: str
     is_active: bool
     created_at: datetime
+    blocked_by_setting: bool = False  # PARTNERS_DISABLED on the server
+    known_logins: list[str] = []  # shop logins whose password this partner set last; rotate them after a switch-off
+
+
+class RotatedLogin(BaseModel):
+    username: str
+    password: str
+    businesses: list[str]
 
 
 class PartnerUpdate(BaseModel):
@@ -411,9 +422,22 @@ class AIKeyIn(BaseModel):
     @field_validator("base_url")
     @classmethod
     def _base(cls, v):
-        if v and urlparse(v).scheme != "https" and not v.startswith("http://localhost"):
-            raise ValueError("Base URL must start with https://")
-        return v.rstrip("/")
+        v = v.strip().rstrip("/")
+        if not v:
+            return v
+        u = urlparse(v)
+        host = (u.hostname or "").lower()
+        if u.scheme == "http" and host in ("localhost", "127.0.0.1") and not get_settings().is_production:
+            return v  # a local model server while developing
+        try:
+            ipaddress.ip_address(host)
+            is_ip = True
+        except ValueError:
+            is_ip = False
+        # The server calls this URL: no IPs, local names or user@host tricks that reach internal services.
+        if u.scheme != "https" or u.username or u.password or not host or is_ip or "." not in host                 or host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+            raise ValueError("Base URL must be the vendor's public https address (e.g. https://openrouter.ai/api/v1)")
+        return v
 
 
 class AIKeyOut(ORM):

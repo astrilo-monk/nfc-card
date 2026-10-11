@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Path, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db, set_tenant, utcnow
 from app.models import AuditEvent, Business, Membership, User, UserSession
 from app.security import hash_token, limiter
@@ -24,9 +25,15 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if not sess or sess.expires_at < utcnow():
         raise HTTPException(401, "Session expired, please sign in again")
     user = db.get(User, sess.user_id)
-    if not user or not user.is_active:
+    if not user or not can_sign_in(user):
         raise HTTPException(401, "Not signed in")
     return user
+
+
+def can_sign_in(user: User) -> bool:
+    if user.is_admin and not user.is_main_admin and get_settings().partners_disabled:
+        return False
+    return user.is_active
 
 
 @dataclass
