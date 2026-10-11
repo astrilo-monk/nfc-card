@@ -37,8 +37,9 @@ def test_suggestions_use_only_ticked_points(owner):
     r = _sugg(make_client(), link["slug"], liked=["staff", "speed"], text="")
     options = r.json()["suggestions"]
     assert r.status_code == 200 and len(options) == 3
-    assert options[0] == "The staff were friendly and the service was quick."
-    assert all("staff were friendly" in o for o in options)
+    assert len(set(options)) == 3
+    for key in ("staff", "speed"):  # every option uses an approved phrasing of each ticked point
+        assert all(any(p in o.lower() for p in ai.LIKE_PHRASES[key]) for o in options), key
 
 
 def test_no_input_gives_rating_only_suggestions_without_ai(owner, monkeypatch):
@@ -48,7 +49,9 @@ def test_no_input_gives_rating_only_suggestions_without_ai(owner, monkeypatch):
     monkeypatch.setattr(ai, "get_provider", no_ai)
     _, _, link = owner
     hi = _sugg(make_client(), link["slug"], language="hi").json()["suggestions"]
-    assert hi[0] == "Sharma General Store पर मेरा अनुभव बहुत अच्छा रहा।" and len(hi) == 3
+    assert len(set(hi)) == 3 and all(o in [g.format(name="Sharma General Store") for g in ai._GENERIC["hi"][5]] for o in hi)
+    batches = {tuple(_sugg(make_client(), link["slug"]).json()["suggestions"]) for _ in range(4)}
+    assert len(batches) > 1  # customers don't all get the same text
 
 
 def test_suggestions_only_for_happy_customers_and_validated(owner):
@@ -82,7 +85,7 @@ def test_ai_failure_falls_back_to_honest_templates(owner, monkeypatch):
     monkeypatch.setattr(ai, "get_provider", lambda: Down())
     c, biz, link = owner
     options = _sugg(make_client(), link["slug"], rating=4, liked=["clean"]).json()["suggestions"]
-    assert options[0] == "The place was clean."
+    assert options[0].lower().rstrip(".") in ai.LIKE_PHRASES["clean"]
     assert c.get(f"/api/v1/businesses/{biz['id']}/usage").json()["last_30_days"][0]["success"] is False
 
 
@@ -97,7 +100,7 @@ def test_suggestion_rate_limit_and_usage(owner):
 def test_daily_ai_quota_falls_back_to_templates(owner, monkeypatch):
     monkeypatch.setitem(ai.PLAN_LIMITS, "free", {"ai_requests_per_day": 0})
     _, _, link = owner
-    assert _sugg(make_client(), link["slug"], liked=["price"]).json()["suggestions"][0] == "The prices were fair."
+    assert _sugg(make_client(), link["slug"], liked=["price"]).json()["suggestions"][0].lower().rstrip(".") in ai.LIKE_PHRASES["price"]
 
 
 def test_happy_review_is_saved_as_customer_n(owner):
