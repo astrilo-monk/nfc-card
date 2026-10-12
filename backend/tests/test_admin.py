@@ -278,7 +278,8 @@ def test_partner_cannot_delete_a_shop_but_you_can(rogue):
 
 
 @pytest.mark.parametrize("url", ["http://localhost@169.254.169.254", "https://localhost@169.254.169.254", "https://10.0.0.5",
-                                 "https://[::1]/v1", "http://localhost.evil.example", "https://metadata.google.internal", "https://intranet"])
+                                 "https://[::1]/v1", "http://localhost.evil.example", "https://metadata.google.internal", "https://intranet",
+                                 "https://127.1/v1", "https://0x7f.0.0.1/v1", "https://2130706433/v1"])
 def test_ai_keys_are_yours_and_cannot_reach_internal_addresses(rogue, url):
     admin, partner, _ = rogue
     bid = new_business(admin)["id"]
@@ -295,3 +296,16 @@ def test_partner_cannot_create_a_lookalike_of_your_username(rogue, monkeypatch):
     biz = new_business(partner)
     r = partner.post(f"/api/v1/admin/businesses/{biz['id']}/clients", json={"username": "boss", "password": "boss-pass-12"})
     assert r.status_code == 409
+
+
+def test_partner_cannot_mint_an_owner_login_to_delete_shops(rogue):
+    admin, partner, _ = rogue
+    biz = new_business(admin, "Real Shop", "realowner", "real-pass-123")
+    B = f"/api/v1/businesses/{biz['id']}"
+    r = partner.post(f"/api/v1/admin/businesses/{biz['id']}/clients", json={"username": "backdoor", "password": "backdoor-pass-1"})
+    uid = r.json()["user_id"]
+    # Shop logins are read-only; a partner can't raise one (or add anyone) to manager/owner.
+    assert partner.patch(f"{B}/members/{uid}", json={"email": "backdoor@x.co", "role": "owner"}).status_code == 403
+    assert partner.post(f"{B}/members", json={"email": "someone@example.com", "role": "owner"}).status_code == 403
+    assert client_login("backdoor", "backdoor-pass-1").delete(B).status_code in (403, 404)
+    assert [b["name"] for b in admin.get("/api/v1/admin/businesses").json()].count("Real Shop") == 1

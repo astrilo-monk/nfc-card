@@ -1,4 +1,5 @@
 import ipaddress
+import re
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Generic, Literal, TypeVar
 from urllib.parse import urlparse
@@ -435,7 +436,9 @@ class AIKeyIn(BaseModel):
         except ValueError:
             is_ip = False
         # The server calls this URL: no IPs, local names or user@host tricks that reach internal services.
-        if u.scheme != "https" or u.username or u.password or not host or is_ip or "." not in host                 or host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        # A real domain ends in letters; "127.1" or "0x7f.0.0.1" don't, yet Linux resolves them to this server.
+        tld_ok = bool(re.fullmatch(r"[a-z]{2,63}|xn--[a-z0-9-]+", host.rsplit(".", 1)[-1]))
+        if u.scheme != "https" or u.username or u.password or not host or is_ip or "." not in host or not tld_ok                 or host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
             raise ValueError("Base URL must be the vendor's public https address (e.g. https://openrouter.ai/api/v1)")
         return v
 

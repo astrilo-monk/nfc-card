@@ -45,6 +45,13 @@ def link_out(link: ReviewLink) -> LinkOut:
     return out
 
 
+def _not_partner(t: Tenant, message: str) -> None:
+    """Partner admins act as owner of every shop; some powers stay with the main admin. Membership changes are among
+    them: otherwise a partner could raise a login they control to owner and keep it after a switch-off."""
+    if t.user.is_admin and not t.user.is_main_admin:
+        raise HTTPException(403, message)
+
+
 # --- Businesses ------------------------------------------------------------------------------------
 
 
@@ -98,8 +105,7 @@ def update_business(body: BusinessUpdate, t: Tenant = Depends(member("manager"))
 
 @router.delete("/businesses/{business_id}", status_code=204)
 def delete_business(t: Tenant = Depends(member("owner")), db: Session = Depends(get_db)):
-    if t.user.is_admin and not t.user.is_main_admin:
-        raise HTTPException(403, "Only the main admin can delete a business. Pause it instead.")
+    _not_partner(t, "Only the main admin can delete a business. Pause it instead.")
     db.delete(t.business)
     db.commit()
 
@@ -156,6 +162,7 @@ def list_members(t: Tenant = Depends(member("manager")), db: Session = Depends(g
 
 @router.post("/businesses/{business_id}/members", response_model=MemberOut, status_code=201)
 def add_member(body: MemberIn, t: Tenant = Depends(member("owner")), db: Session = Depends(get_db)):
+    _not_partner(t, "Only the main admin can change who has access to a business.")
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if not user:
         raise HTTPException(404, "No account uses that email. Ask them to sign up first, then add them here.")
@@ -184,6 +191,7 @@ def _ensure_other_owner(db: Session, t: Tenant, m: Membership):
 
 @router.patch("/businesses/{business_id}/members/{user_id}", response_model=MemberOut)
 def change_role(user_id: str, body: MemberIn, t: Tenant = Depends(member("owner")), db: Session = Depends(get_db)):
+    _not_partner(t, "Only the main admin can change who has access to a business.")
     m = _membership(db, t, user_id)
     if body.role != "owner":
         _ensure_other_owner(db, t, m)
@@ -195,6 +203,7 @@ def change_role(user_id: str, body: MemberIn, t: Tenant = Depends(member("owner"
 
 @router.delete("/businesses/{business_id}/members/{user_id}", status_code=204)
 def remove_member(user_id: str, t: Tenant = Depends(member("owner")), db: Session = Depends(get_db)):
+    _not_partner(t, "Only the main admin can change who has access to a business.")
     m = _membership(db, t, user_id)
     _ensure_other_owner(db, t, m)
     db.delete(m)
