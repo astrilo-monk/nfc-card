@@ -309,3 +309,26 @@ def test_partner_cannot_mint_an_owner_login_to_delete_shops(rogue):
     assert partner.post(f"{B}/members", json={"email": "someone@example.com", "role": "owner"}).status_code == 403
     assert client_login("backdoor", "backdoor-pass-1").delete(B).status_code in (403, 404)
     assert [b["name"] for b in admin.get("/api/v1/admin/businesses").json()].count("Real Shop") == 1
+
+
+def test_logins_with_unknown_history_show_for_every_partner(rogue):
+    admin, _, pid = rogue
+    pid2 = admin.post("/api/v1/admin/partners", json={"username": "partner2", "password": "partner-pass-2"}).json()["id"]
+    uid = new_business(admin, "Old Shop", "oldowner", "old-pass-123")["clients"][0]["user_id"]
+    with system_session() as db:
+        from app.models import User
+        db.get(User, uid).credentials_by = None  # created before tracking existed
+        db.commit()
+    known = {p["id"]: p["known_logins"] for p in admin.get("/api/v1/admin/partners").json()}
+    assert known[pid] == ["oldowner"] and known[pid2] == ["oldowner"]
+    admin.post(f"/api/v1/admin/partners/{pid2}/logins/reset")
+    assert all(p["known_logins"] == [] for p in admin.get("/api/v1/admin/partners").json())
+
+
+def test_partner_creating_a_shop_does_not_become_its_owner_member(rogue):
+    admin, partner, _ = rogue
+    bid = partner.post("/api/v1/businesses", json={"name": "Partner Made", "category": "x"}).json()["id"]
+    from app.models import Membership
+    with system_session() as db:
+        assert db.query(Membership).filter_by(business_id=bid).count() == 0
+    assert partner.get(f"/api/v1/businesses/{bid}").status_code == 200  # still manages it as an admin

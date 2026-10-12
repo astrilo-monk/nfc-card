@@ -4,10 +4,13 @@ Flow: stars -> 4-5: pick a suggestion (or write) -> copy -> Google.  1-3: tick p
 Every submission is stored as a review with source "qr" and the author "Customer N" (customers never log in).
 """
 
+from functools import lru_cache
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app import db as dbmod
 from app.db import get_db, new_id, set_tenant, utcnow
 from app.deps import client_ip, rate_limit
 from app.models import AIDraft, Business, Review, ReviewLink
@@ -92,10 +95,24 @@ def link_event(slug: str, body: EventIn, request: Request, db: Session = Depends
     db.commit()
 
 
+@lru_cache(maxsize=32)
+def _logo(business_id: str, version: str) -> tuple[bytes, str] | None:
+    """Every customer's phone asks for the logo (up to 512 KB). Keep it in memory, keyed by upload version, so the
+    database sends it once per upload instead of once per scan.
+    ponytail: per-process cache of up to 32 logos (at most 16 MB)."""
+    db = dbmod.SessionLocal()
+    try:
+        b = db.get(Business, business_id)
+        return (b.logo, b.logo_content_type) if b and b.logo else None
+    finally:
+        db.close()
+
+
 @router.get("/businesses/{business_id}/logo")
-def logo(business_id: str, db: Session = Depends(get_db)):
-    b = db.get(Business, business_id)
-    if not b or not b.logo:
+def logo(business_id: str, v: str = ""):
+    found = _logo(business_id, v[:20])
+    if not found:
         raise HTTPException(404, "No logo")
-    return Response(b.logo, media_type=b.logo_content_type,
-                    headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+    # The URL changes with every upload (?v=), so a versioned URL never needs re-checking.
+    cache = "public, max-age=31536000, immutable" if v else "public, max-age=86400"
+    return Response(found[0], media_type=found[1], headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})

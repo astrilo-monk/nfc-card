@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     # Retention (days)
     draft_retention_days: int = 30
     report_retention_days: int = 30
+    usage_retention_days: int = 90  # AI usage log and old insight snapshots (each shop's latest is always kept)
+    audit_retention_days: int = 365
 
     @field_validator("partners_disabled", mode="before")
     @classmethod

@@ -145,3 +145,17 @@ def test_series_fills_quiet_periods_with_zero(owner):
     series = c.get(f"{B}/analytics/overview").json()["series"]
     assert [p["count"] for p in series] == [1, 0, 0, 1]
     assert series[1]["avg_rating"] is None
+
+
+def test_logo_is_read_from_the_database_once_per_upload(owner):
+    """Each customer's phone loads the logo; the database should send it once per upload, not once per scan."""
+    from app.routers import public
+
+    c, biz, _ = owner
+    B = f"/api/v1/businesses/{biz['id']}"
+    url = c.put(f"{B}/logo", files={"file": ("l.png", b"\x89PNG\r\n\x1a\n" + b"\x01" * 100, "image/png")}).json()["logo_url"]
+    misses = public._logo.cache_info().misses
+    for _ in range(5):
+        r = c.get(url)
+    assert public._logo.cache_info().misses == misses + 1
+    assert "immutable" in r.headers["cache-control"]

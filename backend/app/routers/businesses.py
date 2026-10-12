@@ -77,7 +77,8 @@ def create_business(body: BusinessCreate, background: BackgroundTasks, user: Use
     db.add(b)
     db.flush()
     set_tenant(db, b.id)
-    db.add(Membership(business_id=b.id, user_id=user.id, role="owner"))
+    if not (user.is_admin and not user.is_main_admin):  # partners manage every shop as admins, never as owner members
+        db.add(Membership(business_id=b.id, user_id=user.id, role="owner"))
     loc = Location(business_id=b.id, name=b.name, address=b.address, google_review_url=body.google_review_url)
     db.add(loc)
     db.flush()

@@ -7,12 +7,13 @@ move to a real queue (arq/RQ + Redis) when syncs get long or you run several API
 import logging
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, exists, select, update
+from sqlalchemy.orm import aliased
 
 from app import db as dbmod
 from app.config import get_settings
 from app.db import set_tenant, utcnow
-from app.models import (AIDraft, Business, GoogleConnection, InsightSnapshot, Job, Location,
+from app.models import (AIDraft, AIUsage, AuditEvent, Business, GoogleConnection, InsightSnapshot, Job, Location,
                         PasswordResetToken, UserSession)
 from app.services import google_api
 from app.services.reports import build_report_pdf
@@ -118,6 +119,7 @@ def purge_expired() -> dict:
     """Apply retention rules. Safe to run repeatedly (startup + daily cron: python -m app.tasks purge)."""
     s = get_settings()
     now = utcnow()
+    newer = aliased(InsightSnapshot)  # the Insights page shows each shop's latest snapshot, however old
     db = dbmod.SessionLocal()
     set_tenant(db, bypass=True)
     try:
@@ -126,6 +128,12 @@ def purge_expired() -> dict:
             "reports": db.execute(delete(Job).where(Job.created_at < now - timedelta(days=s.report_retention_days))).rowcount,
             "sessions": db.execute(delete(UserSession).where(UserSession.expires_at < now)).rowcount,
             "reset_tokens": db.execute(delete(PasswordResetToken).where(PasswordResetToken.expires_at < now)).rowcount,
+            "ai_usage": db.execute(delete(AIUsage).where(AIUsage.created_at < now - timedelta(days=s.usage_retention_days))).rowcount,
+            "audit": db.execute(delete(AuditEvent).where(AuditEvent.created_at < now - timedelta(days=s.audit_retention_days))).rowcount,
+            "insights": db.execute(delete(InsightSnapshot).where(
+                InsightSnapshot.created_at < now - timedelta(days=s.usage_retention_days),
+                exists().where(newer.business_id == InsightSnapshot.business_id, newer.created_at > InsightSnapshot.created_at),
+            )).rowcount,
         }
         db.commit()
         return out

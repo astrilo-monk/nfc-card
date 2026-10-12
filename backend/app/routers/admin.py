@@ -3,7 +3,7 @@
 import secrets
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -181,7 +181,9 @@ def _partner(db: Session, user_id: str) -> User:
 
 
 def _known_logins(db: Session, partner: User) -> list[User]:
-    return db.scalars(select(User).where(User.credentials_by == partner.id, ~User.is_admin).order_by(User.email)).all()
+    # No recorded setter (logins from before tracking): any partner may know it, so it shows for every partner.
+    return db.scalars(select(User).where(or_(User.credentials_by == partner.id, User.credentials_by.is_(None)), ~User.is_admin)
+                      .order_by(User.email)).all()
 
 
 def _partner_out(db: Session, p: User) -> PartnerOut:

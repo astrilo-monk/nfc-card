@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.conftest import create_business, make_client, register
+from tests.conftest import create_business, make_client, register, system_session
 
 
 @pytest.fixture
@@ -111,3 +111,25 @@ def test_unauthenticated_access_rejected(client, owner):
     anon = make_client()
     assert anon.get(f"/api/v1/businesses/{biz['id']}").status_code == 401
     assert anon.get("/api/v1/businesses").status_code == 401
+
+
+def test_purge_trims_logs_but_keeps_each_shops_latest_insight(owner):
+    """Supabase space: usage/audit logs and old insight snapshots are trimmed; the Insights page keeps its latest."""
+    from datetime import timedelta
+
+    from app.db import utcnow
+    from app.models import AIUsage, AuditEvent, InsightSnapshot
+    from app.services.jobs import purge_expired
+
+    _, biz, _ = owner
+    old, older = utcnow() - timedelta(days=400), utcnow() - timedelta(days=500)
+    with system_session() as db:
+        db.add_all([AIUsage(business_id=biz["id"], kind="reply", provider="mock", success=True, created_at=old),
+                    AuditEvent(action="user.login", created_at=old),
+                    InsightSnapshot(business_id=biz["id"], provider="mock", data={}, review_count=1, created_at=older),
+                    InsightSnapshot(business_id=biz["id"], provider="mock", data={}, review_count=2, created_at=old)])
+        db.commit()
+    out = purge_expired()
+    assert out["ai_usage"] == 1 and out["audit"] >= 1 and out["insights"] == 1
+    with system_session() as db:
+        assert [s.review_count for s in db.query(InsightSnapshot).all()] == [2]

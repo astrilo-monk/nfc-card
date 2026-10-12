@@ -52,27 +52,3 @@ def test_migrations_keep_existing_rows(tmp_path, monkeypatch):
     finally:
         app_config.get_settings.cache_clear()
 
-
-def test_old_logins_are_listed_under_an_existing_partner(tmp_path, monkeypatch):
-    """Logins from before password tracking fail closed: if a partner already existed, the main admin sees them."""
-    import sqlite3
-
-    path = tmp_path / "m.db"
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{path.as_posix()}")
-    app_config.get_settings.cache_clear()
-    try:
-        cfg = Config("alembic.ini")
-        command.upgrade(cfg, "0003")
-        db = sqlite3.connect(path)
-        for uid, email, admin in (("main", "admin@local.invalid", 1), ("p1", "partner", 1), ("o1", "owner", 0)):
-            db.execute("INSERT INTO users (id, email, name, password_hash, is_active, is_admin, created_at) "
-                       "VALUES (?, ?, 'x', 'x', 1, ?, '2026-01-01')", (uid, email, admin))
-        db.commit()
-        db.close()
-        command.upgrade(cfg, "head")
-        db = sqlite3.connect(path)
-        rows = dict(db.execute("SELECT id, credentials_by FROM users").fetchall())
-        db.close()
-        assert rows == {"main": None, "p1": None, "o1": "p1"}
-    finally:
-        app_config.get_settings.cache_clear()

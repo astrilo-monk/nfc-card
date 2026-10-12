@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -10,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
 from app.routers import admin, analytics, auth, businesses, google, public, reviews
@@ -39,13 +41,27 @@ def _setup_logging():
 log = logging.getLogger("app")
 
 
+async def _purge_daily():
+    # A host that never restarts would otherwise never clean up (only startup ran the purge).
+    while True:
+        await asyncio.sleep(86400)
+        try:
+            log.info("retention purge: %s", await run_in_threadpool(purge_expired))
+        except Exception:
+            log.exception("retention purge failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    task = None
     if get_settings().environment != "test":
         _setup_logging()
         mark_interrupted_jobs()
         log.info("retention purge: %s", purge_expired())
+        task = asyncio.create_task(_purge_daily())
     yield
+    if task:
+        task.cancel()
 
 
 settings = get_settings()
