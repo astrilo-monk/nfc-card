@@ -96,7 +96,7 @@ def link_event(slug: str, body: EventIn, request: Request, db: Session = Depends
 
 
 @lru_cache(maxsize=32)
-def _logo(business_id: str, version: str) -> tuple[bytes, str] | None:
+def _logo(business_id: str, version: int) -> tuple[bytes, str] | None:
     """Every customer's phone asks for the logo (up to 512 KB). Keep it in memory, keyed by upload version, so the
     database sends it once per upload instead of once per scan.
     ponytail: per-process cache of up to 32 logos (at most 16 MB)."""
@@ -109,8 +109,11 @@ def _logo(business_id: str, version: str) -> tuple[bytes, str] | None:
 
 
 @router.get("/businesses/{business_id}/logo")
-def logo(business_id: str, v: str = ""):
-    found = _logo(business_id, v[:20])
+def logo(business_id: str, v: str = "", db: Session = Depends(get_db)):
+    # The current version comes from the database (a timestamp, not the image), so a removed or replaced logo
+    # stops being served at once instead of lingering in the cache.
+    updated = db.scalar(select(Business.logo_updated_at).where(Business.id == business_id))
+    found = _logo(business_id, int(updated.timestamp())) if updated else None
     if not found:
         raise HTTPException(404, "No logo")
     # The URL changes with every upload (?v=), so a versioned URL never needs re-checking.

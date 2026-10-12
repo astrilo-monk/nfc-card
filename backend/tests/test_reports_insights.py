@@ -159,3 +159,16 @@ def test_logo_is_read_from_the_database_once_per_upload(owner):
         r = c.get(url)
     assert public._logo.cache_info().misses == misses + 1
     assert "immutable" in r.headers["cache-control"]
+
+
+def test_removed_or_replaced_logo_is_not_served_from_cache(owner):
+    c, biz, _ = owner
+    B = f"/api/v1/businesses/{biz['id']}"
+    first = c.put(f"{B}/logo", files={"file": ("l.png", b"\x89PNG\r\n\x1a\n" + b"\x01" * 100, "image/png")}).json()["logo_url"]
+    assert c.get(first).status_code == 200
+    c.delete(f"{B}/logo")
+    assert c.get(first).status_code == 404
+    import time
+    time.sleep(1.1)  # versions are whole seconds
+    c.put(f"{B}/logo", files={"file": ("l.png", b"\x89PNG\r\n\x1a\n" + b"\x02" * 100, "image/png")})
+    assert c.get(first).content.endswith(b"\x02")  # an old URL gets the current logo, never the removed one
