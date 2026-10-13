@@ -9,3 +9,8 @@ frontend/dist/
 .playwright-mcp/
 *.tsbuildinfo
 t.txt
+
+# generated brag videos/frames and local agent skill tooling
+brag-output*/
+.agents/
+skills-lock.json
