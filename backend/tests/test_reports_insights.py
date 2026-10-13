@@ -1,3 +1,5 @@
+import json
+
 from app.services import ai
 from app.services.ai import LLMResult
 
@@ -172,3 +174,26 @@ def test_removed_or_replaced_logo_is_not_served_from_cache(owner):
     time.sleep(1.1)  # versions are whole seconds
     c.put(f"{B}/logo", files={"file": ("l.png", b"\x89PNG\r\n\x1a\n" + b"\x02" * 100, "image/png")})
     assert c.get(first).content.endswith(b"\x02")  # an old URL gets the current logo, never the removed one
+
+
+def test_insights_request_fits_groq_free_tier(owner, monkeypatch):
+    """Prompt + reply budget must stay under Groq's 8K tokens/minute, however many long reviews a shop has."""
+    c, biz, _ = owner
+    B = f"/api/v1/businesses/{biz['id']}"
+    rows = "".join(f"x{i},4,{'The staff were helpful and the place was clean. ' * 20},2025-02-01\n" for i in range(150))
+    c.post(f"{B}/reviews/import", files={"file": ("r.csv", f"id,rating,text,date\n{rows}".encode(), "text/csv")})
+    seen = {}
+
+    class Capture:
+        name = "fake"
+
+        def complete_json(self, **kw):
+            seen.update(kw)
+            return LLMResult({"summary": "s", "compliments": [], "complaints": [], "operational_issues": [],
+                              "products_services": [], "recommendations": []}, model="fake-1")
+
+    monkeypatch.setattr(ai, "get_provider", lambda: Capture())
+    assert c.post(f"{B}/insights", json={}).status_code == 201
+    prompt_chars = len(seen["system"]) + len(seen["user"]) + len(json.dumps(seen["schema"]))
+    assert prompt_chars / 4 + seen["max_tokens"] < 7000  # ~4 chars per English token, with headroom
+    assert "[r1]" in seen["user"]

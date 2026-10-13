@@ -36,7 +36,7 @@ services:
       - key: AI_PROVIDER
         value: groq
       - key: AI_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
       - key: AI_API_KEY
         sync: false
       # Optional: Google Business Profile sync (docs/GOOGLE_SETUP.md)
