@@ -99,7 +99,7 @@ class Business(Base):
     default_language: Mapped[str] = mapped_column(String(5), default="en", nullable=False)
     default_tone: Mapped[str] = mapped_column(String(20), default="natural", nullable=False)
     reply_tone: Mapped[str] = mapped_column(String(20), default="professional", nullable=False)
-    plan: Mapped[str] = mapped_column(String(20), default="free", nullable=False)  # subscription hook
+    plan: Mapped[str] = mapped_column(String(20), default="starter", nullable=False)  # starter | growth | pro (app/plans.py)
     # Paused (e.g. rent unpaid): client logins are blocked; the QR page keeps working.
     is_paused: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = _created()

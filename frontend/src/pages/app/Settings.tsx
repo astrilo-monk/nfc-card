@@ -3,10 +3,11 @@ import { CheckCircle2, Link2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { GoogleUrlHelp } from "../../components/GoogleUrlHelp";
+import { LimitNote, LockedCard } from "../../components/PlanGate";
 import { Alert, Badge, Button, Card, CardHeader, cx, Field, Input, PageHeader, Select, Skeleton, Spinner, Textarea, useToast } from "../../components/ui";
 import { api } from "../../lib/api";
 import { formatDateTime } from "../../lib/format";
-import { useBid, useBusiness, useCan, useMe } from "../../lib/hooks";
+import { useBid, useBusiness, useCan, useFeature, useMe } from "../../lib/hooks";
 import type { Business, GoogleLocation, ImportResult, Job, Location } from "../../lib/types";
 
 const TABS = [
@@ -21,6 +22,7 @@ const TABS = [
 export default function Settings() {
   const [sp, setSp] = useSearchParams();
   const tab = sp.get("tab") ?? "profile";
+  const hasGoogle = useFeature("google_reviews");
   return (
     <>
       <PageHeader title="Settings" />
@@ -38,7 +40,7 @@ export default function Settings() {
         <div className="min-w-0 space-y-6">
           {tab === "profile" && <ProfileTab />}
           {tab === "locations" && <LocationsTab />}
-          {tab === "google" && <GoogleTab />}
+          {tab === "google" && (hasGoogle ? <GoogleTab /> : <LockedCard feature="google_reviews" />)}
           {tab === "import" && <ImportTab />}
           {tab === "ai" && <AiTab />}
           {tab === "account" && <AccountTab />}
@@ -174,6 +176,7 @@ function DangerZone() {
 function LocationsTab() {
   const bid = useBid();
   const canEdit = useCan("manager");
+  const maxLocations = useBusiness().data?.limits?.max_locations ?? 1;
   const qc = useQueryClient();
   const locations = useQuery({ queryKey: ["locations", bid], queryFn: () => api.locations(bid) });
   const [name, setName] = useState("");
@@ -186,7 +189,10 @@ function LocationsTab() {
   return (
     <>
       {locations.data.map((l) => <LocationForm key={l.id} loc={l} canEdit={canEdit} />)}
-      {canEdit && (
+      {canEdit && locations.data.length >= maxLocations && (
+        <Section title="Add a branch"><LimitNote what={maxLocations === 1 ? "branch" : "branches"} limit={maxLocations} /></Section>
+      )}
+      {canEdit && locations.data.length < maxLocations && (
         <Section title="Add a branch" description="Each branch gets its own review link and QR code.">
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
             <Input aria-label="Branch name" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Salt Lake branch" />

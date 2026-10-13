@@ -6,7 +6,8 @@ from sqlalchemy import String, cast, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db import get_db, utcnow
-from app.deps import Tenant, audit, get_owned, member
+from app.deps import Tenant, audit, feature, get_owned, member
+from app.plans import REVIEW_REPLIES
 from app.models import GoogleConnection, Location, Review, ReviewResponse
 from app.schemas import GenerateReplyIn, Page, ResponseIn, ResponseOut, ReviewDetail, ReviewOut, day_range
 from app.services import google_api
@@ -90,7 +91,7 @@ def get_review(review_id: str, t: Tenant = Depends(member()), db: Session = Depe
 
 
 @router.post("/reviews/{review_id}/responses/generate", response_model=ResponseOut, status_code=201)
-def generate_response(review_id: str, body: GenerateReplyIn, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def generate_response(review_id: str, body: GenerateReplyIn, t: Tenant = Depends(feature(REVIEW_REPLIES, "manager")), db: Session = Depends(get_db)):
     r = get_owned(db, Review, review_id, t)
     try:
         text = generate_owner_reply(db, t.business, r, body.tone or t.business.reply_tone,
@@ -104,7 +105,7 @@ def generate_response(review_id: str, body: GenerateReplyIn, t: Tenant = Depends
 
 
 @router.post("/reviews/{review_id}/responses", response_model=ResponseOut, status_code=201)
-def create_response(review_id: str, body: ResponseIn, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def create_response(review_id: str, body: ResponseIn, t: Tenant = Depends(feature(REVIEW_REPLIES, "manager")), db: Session = Depends(get_db)):
     r = get_owned(db, Review, review_id, t)
     resp = ReviewResponse(business_id=t.id, review_id=r.id, text=body.text.strip(), ai_generated=False, created_by=t.user.id)
     db.add(resp)
@@ -113,7 +114,7 @@ def create_response(review_id: str, body: ResponseIn, t: Tenant = Depends(member
 
 
 @router.patch("/responses/{response_id}", response_model=ResponseOut)
-def edit_response(response_id: str, body: ResponseIn, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def edit_response(response_id: str, body: ResponseIn, t: Tenant = Depends(feature(REVIEW_REPLIES, "manager")), db: Session = Depends(get_db)):
     resp = get_owned(db, ReviewResponse, response_id, t)
     if resp.status == "published":
         raise HTTPException(409, "This reply is already published. Create a new draft to change it.")
@@ -132,7 +133,7 @@ def delete_response(response_id: str, t: Tenant = Depends(member("manager")), db
 
 
 @router.post("/responses/{response_id}/publish", response_model=ResponseOut)
-def publish_response(response_id: str, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def publish_response(response_id: str, t: Tenant = Depends(feature(REVIEW_REPLIES, "manager")), db: Session = Depends(get_db)):
     resp = get_owned(db, ReviewResponse, response_id, t)
     review = resp.review
     if review.source != "google":

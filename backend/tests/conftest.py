@@ -67,11 +67,28 @@ def register(c: TestClient, email="owner@example.com", password="correct-horse-1
     return r.json()
 
 
-def create_business(c: TestClient, name="Sharma General Store", **extra):
+def create_business(c: TestClient, name="Sharma General Store", plan="pro", **extra):
+    """Self-signup business. On Pro by default so feature tests see every feature; plan limits are tested in
+    test_plans.py with plan="starter" / "growth"."""
     body = {"name": name, "category": "Grocery store", "google_review_url": "https://g.page/r/sharma/review", **extra}
     r = c.post("/api/v1/businesses", json=body)
     assert r.status_code == 201, r.text
-    return r.json()
+    biz = r.json()
+    if plan != "starter":
+        set_plan(biz["id"], plan)
+        biz = c.get(f"/api/v1/businesses/{biz['id']}").json()
+    return biz
+
+
+def set_plan(business_id: str, plan: str) -> None:
+    from app.models import Business
+
+    db = system_session()
+    try:
+        db.get(Business, business_id).plan = plan
+        db.commit()
+    finally:
+        db.close()
 
 
 @pytest.fixture

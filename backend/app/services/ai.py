@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import utcnow
 from app.models import AIKey, AIUsage, Business, Review
+from app.plans import plan_of
 from app.security import decrypt
 from app.services.analysis import THEME_LABELS
 
@@ -33,8 +34,6 @@ TONES = {
     "detailed": "three to five sentences that explain the customer's points clearly, without adding any new facts",
     "professional": "polished, neutral and well-structured",
 }
-# ponytail: plan limits in code; move to a plans table when billing exists.
-PLAN_LIMITS = {"free": {"ai_requests_per_day": 300}, "pro": {"ai_requests_per_day": 3000}}
 MAX_CUSTOMER_TEXT = 1000
 
 
@@ -292,7 +291,7 @@ def _providers(db: Session, business: Business) -> list[tuple["AIKey | None", "L
 
 
 def _call(db: Session, business: Business, kind: str, **kw) -> LLMResult:
-    limit = PLAN_LIMITS.get(business.plan, PLAN_LIMITS["free"])["ai_requests_per_day"]
+    limit = plan_of(business)["ai_requests_per_day"]
     if usage_today(db, business.id) >= limit:
         raise AIError("Daily AI limit reached for this business. Please try again tomorrow.")
     error = None

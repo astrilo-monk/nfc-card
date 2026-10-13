@@ -1,5 +1,5 @@
 import type {
-  AdminBusiness, AdminBusinessIn, AdminClient, AIKey, Business, GoogleLocation, GoogleStatus, ImportResult, Insight, Job, Lang, Location, Member, Overview,
+  AdminBusiness, AdminBusinessIn, AdminClient, AIKey, Business, GoogleLocation, GoogleStatus, ImportResult, Insight, Job, Lang, Location, Member, Overview, PlanId, PlanInfo,
   Page, Partner, RotatedLogin, PublicLink, Review, ReviewDetail, ReviewFilters, ReviewLink, ReviewResponse, Role, Term, ThemeStat, Tone,
   Usage, User,
 } from "./types";
@@ -169,7 +169,8 @@ export const api = {
   // admin (platform owner)
   adminBusinesses: () => get<AdminBusiness[]>("/admin/businesses"),
   adminCreateBusiness: (body: AdminBusinessIn) => post<AdminBusiness>("/admin/businesses", body),
-  adminUpdateBusiness: (id: string, body: { is_paused?: boolean; plan?: string }) => patch<AdminBusiness>(`/admin/businesses/${id}`, body),
+  adminUpdateBusiness: (id: string, body: { is_paused?: boolean; plan?: PlanId }) => patch<AdminBusiness>(`/admin/businesses/${id}`, body),
+  adminPlans: () => get<PlanInfo[]>("/admin/plans"),
   adminAddClient: (id: string, body: { username: string; password: string; name?: string }) =>
     post<AdminClient>(`/admin/businesses/${id}/clients`, body),
   adminResetPassword: (id: string, userId: string, password: string) =>

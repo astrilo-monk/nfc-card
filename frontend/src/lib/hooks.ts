@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "./api";
-import type { Role } from "./types";
+import type { Feature, Role } from "./types";
 
 export function useMe() {
   return useQuery({
@@ -23,6 +23,11 @@ export const useBid = () => useParams().bid as string;
 export function useBusiness() {
   const bid = useBid();
   return useQuery({ queryKey: ["business", bid], queryFn: () => api.business(bid) });
+}
+
+/** UI hint only - the server enforces the plan on every request. */
+export function useFeature(feature: Feature): boolean {
+  return !!useBusiness().data?.features?.includes(feature);
 }
 
 const RANK: Record<Role, number> = { viewer: 1, manager: 2, owner: 3 };

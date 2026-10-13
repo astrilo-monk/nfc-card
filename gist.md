@@ -211,6 +211,29 @@ Admin page: `/admin` (`frontend/src/pages/app/Admin.tsx`, backend `backend/app/r
   and an internal account (`admin@local.invalid`) is created or updated to match. In production the password must be
   12+ characters and not "admin".
 
+### Plans (Starter, Growth, Pro)
+
+Every shop is on one plan, set on the Admin page (the plan picker on each shop, or when creating it). **Only admins can
+change it**, the main admin and partner admins alike; shop logins can't reach `/admin`, and their own settings ignore a
+`plan` field. The table lives in `backend/app/plans.py`; the API enforces it on every request and the dashboard reads
+`features` and `limits` from `GET /businesses/{id}` to show a lock with "contact your provider to upgrade".
+
+| | Starter | Growth | Pro |
+|---|---|---|---|
+| QR page, AI review options, 3 languages, complaints, reviews, overview, CSV export | ✓ | ✓ | ✓ |
+| Google review sync + 5-review Places preview | | ✓ | ✓ |
+| Insights page (topics, frequent words, AI insights) | | ✓ | ✓ |
+| PDF reports | | ✓ | ✓ |
+| Scan tracking on Overview | | ✓ | ✓ |
+| Drafting and publishing replies to Google reviews | | | ✓ |
+| Branches / QR codes | 1 / 1 | 1 / 20 | 3 / 50 |
+| AI requests per day | 300 | 1,000 | 3,000 |
+
+Limits apply to admins too, so the dashboard shows exactly what the shop pays for. The **public QR page is never
+limited**: printed codes keep working on every plan, paused or downgraded. Downgrading keeps all data (old Google
+reviews, extra branches and QR codes stay); it only stops the locked features and new additions. Upgrading to a plan
+with Google reviews immediately loads the 5-review Places preview. `sync-all` only syncs shops whose plan includes it.
+
 ### Partner admins and the kill switch
 
 - Only the main admin can add partners, reset their passwords, or switch them on/off. Switching one off ends all their

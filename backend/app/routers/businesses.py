@@ -12,7 +12,8 @@ from app.deps import Tenant, audit, current_user, get_owned, member
 from app.models import AIUsage, Business, Location, Membership, ReviewLink, User
 from app.schemas import (BusinessCreate, BusinessOut, BusinessUpdate, LinkIn, LinkOut, LinkUpdate, LocationIn,
                          LocationOut, LocationUpdate, MemberIn, MemberOut)
-from app.services.ai import PLAN_LIMITS, usage_today
+from app.plans import plan_of, plan_summary, require_room
+from app.services.ai import usage_today
 from app.services.jobs import queue_places_import
 from app.services.reports import qr_png, qr_poster_pdf, qr_svg
 
@@ -25,6 +26,9 @@ _SLUG_ALPHABET = string.ascii_lowercase + string.digits
 def business_out(b: Business, role: str | None = None) -> BusinessOut:
     out = BusinessOut.model_validate(b)
     out.role = role
+    plan = plan_summary(b.plan if b.plan in ("starter", "growth", "pro") else "starter")
+    out.features = plan["features"]
+    out.limits = {k: plan[k] for k in ("max_locations", "max_qr_codes", "ai_requests_per_day")}
     if b.logo_updated_at:
         out.logo_url = f"/api/v1/public/businesses/{b.id}/logo?v={int(b.logo_updated_at.timestamp())}"
     return out
@@ -146,7 +150,7 @@ def ai_usage(t: Tenant = Depends(member("manager")), db: Session = Depends(get_d
     return {
         "plan": t.business.plan,
         "today": usage_today(db, t.id),
-        "daily_limit": PLAN_LIMITS.get(t.business.plan, PLAN_LIMITS["free"])["ai_requests_per_day"],
+        "daily_limit": plan_of(t.business)["ai_requests_per_day"],
         "last_30_days": [{"kind": k, "success": s, "requests": n, "input_tokens": i or 0, "output_tokens": o or 0}
                          for k, s, n, i, o in rows],
     }
@@ -212,6 +216,10 @@ def remove_member(user_id: str, t: Tenant = Depends(member("owner")), db: Sessio
     db.commit()
 
 
+def _count(db: Session, model, business_id: str) -> int:
+    return db.scalar(select(func.count()).select_from(model).where(model.business_id == business_id)) or 0
+
+
 # --- Locations ---------------------------------------------------------------------------------------------
 
 
@@ -223,6 +231,8 @@ def list_locations(t: Tenant = Depends(member("manager")), db: Session = Depends
 @router.post("/businesses/{business_id}/locations", response_model=LocationOut, status_code=201)
 def create_location(body: LocationIn, background: BackgroundTasks, t: Tenant = Depends(member("manager")),
                     db: Session = Depends(get_db)):
+    require_room(t.business, "max_locations", _count(db, Location, t.id))
+    require_room(t.business, "max_qr_codes", _count(db, ReviewLink, t.id))  # a new branch comes with its own QR code
     loc = Location(business_id=t.id, **body.model_dump())
     db.add(loc)
     db.flush()
@@ -257,6 +267,7 @@ def list_links(t: Tenant = Depends(member("manager")), db: Session = Depends(get
 @router.post("/businesses/{business_id}/links", response_model=LinkOut, status_code=201)
 def create_link(body: LinkIn, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
     get_owned(db, Location, body.location_id, t)
+    require_room(t.business, "max_qr_codes", _count(db, ReviewLink, t.id))
     link = ReviewLink(business_id=t.id, location_id=body.location_id, slug=new_slug(db), label=body.label)
     db.add(link)
     db.commit()

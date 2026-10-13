@@ -2,15 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, ExternalLink, FileDown, Plus, Printer } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { LimitNote } from "../../components/PlanGate";
 import { Alert, Badge, Button, ButtonLink, Card, Input, PageHeader, Select, Skeleton, useToast } from "../../components/ui";
 import { api } from "../../lib/api";
 import { copyText } from "../../lib/format";
-import { useBid, useCan } from "../../lib/hooks";
+import { useBid, useBusiness, useCan } from "../../lib/hooks";
 import type { ReviewLink } from "../../lib/types";
 
 export default function QrCodes() {
   const bid = useBid();
   const canEdit = useCan("manager");
+  const maxQr = useBusiness().data?.limits?.max_qr_codes ?? 1;
   const links = useQuery({ queryKey: ["links", bid], queryFn: () => api.links(bid) });
 
   return (
@@ -25,7 +27,10 @@ export default function QrCodes() {
         : links.isError ? <Alert tone="red">{links.error.message}</Alert> : (
           <div className="grid gap-6 md:grid-cols-2">
             {links.data.map((l) => <LinkCard key={l.id} link={l} canEdit={canEdit} />)}
-            {canEdit && <NewLinkCard />}
+            {canEdit && (links.data.length < maxQr ? <NewLinkCard />
+              : <Card className="flex flex-col justify-center border-2 border-dashed border-ink-200 p-5 shadow-none ring-0">
+                  <LimitNote what={maxQr === 1 ? "QR code" : "QR codes"} limit={maxQr} />
+                </Card>)}
           </div>
         )}
 

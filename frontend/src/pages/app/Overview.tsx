@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, Circle, MessageSquareText } from "lucide-reac
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { RangePicker, RangeNote, ReviewRow, StatTile } from "../../components/bits";
+import { LockedLine } from "../../components/PlanGate";
 import { RatingBars, RatingTrendChart, SentimentBar, VolumeChart } from "../../components/charts";
 import { Alert, Button, Card, CardHeader, cx, EmptyState, PageHeader, Skeleton, Stars, useToast } from "../../components/ui";
 import { api, type DateRange } from "../../lib/api";
@@ -101,15 +102,17 @@ export default function Overview() {
               </Card>
               <Card className="p-5">
                 <p className="text-sm font-medium">QR page activity (all time)</p>
-                <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-                  {[["Page opens", d.qr_funnel.page_views], ["AI drafts", d.qr_funnel.drafts], ["Opened Google", d.qr_funnel.google_clicks]].map(([l, v]) => (
-                    <div key={l} className="rounded-xl bg-ink-50 px-2 py-3 ring-1 ring-inset ring-ink-200/60">
-                      <dd className="text-xl font-semibold tabular-nums">{v}</dd>
-                      <dt className="mt-0.5 text-xs text-ink-500">{l}</dt>
-                    </div>
-                  ))}
-                </dl>
-                <p className="mt-3 text-xs text-ink-500">“Opened Google” counts taps on the Google button. Whether a review was actually posted is only known once it appears in your Google reviews.</p>
+                {d.qr_funnel ? <>
+                  <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                    {[["Page opens", d.qr_funnel.page_views], ["AI drafts", d.qr_funnel.drafts], ["Opened Google", d.qr_funnel.google_clicks]].map(([l, v]) => (
+                      <div key={l} className="rounded-xl bg-ink-50 px-2 py-3 ring-1 ring-inset ring-ink-200/60">
+                        <dd className="text-xl font-semibold tabular-nums">{v}</dd>
+                        <dt className="mt-0.5 text-xs text-ink-500">{l}</dt>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-3 text-xs text-ink-500">“Opened Google” counts taps on the Google button. Whether a review was actually posted is only known once it appears in your Google reviews.</p>
+                </> : <LockedLine feature="scan_funnel" className="mt-3" />}
               </Card>
             </div>
           </div>

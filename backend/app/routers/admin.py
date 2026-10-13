@@ -10,6 +10,7 @@ from app.config import get_settings
 from app.db import get_db, set_tenant
 from app.deps import audit, require_admin
 from app.models import ADMIN_LOGIN, AIKey, Business, Location, Membership, Review, ReviewLink, User, UserSession
+from app.plans import GOOGLE_REVIEWS, PLAN_ORDER, has_feature, plan_summary
 from app.routers.businesses import new_slug
 from app.schemas import (AdminBusinessIn, AdminBusinessOut, AdminBusinessUpdate, AIKeyIn, AIKeyOut, ClientIn, ClientOut,
                          PartnerOut, PartnerUpdate, PasswordIn, RotatedLogin)
@@ -79,7 +80,7 @@ def list_businesses(admin: User = Depends(require_admin), db: Session = Depends(
 def create_business(body: AdminBusinessIn, background: BackgroundTasks, admin: User = Depends(require_admin),
                     db: Session = Depends(get_db)):
     b = Business(name=body.name, category=body.category, phone=body.phone, address=body.address,
-                 default_language=body.default_language)
+                 default_language=body.default_language, plan=body.plan)
     db.add(b)
     db.flush()
     loc = Location(business_id=b.id, name=b.name, address=b.address, google_review_url=body.google_review_url)
@@ -93,12 +94,27 @@ def create_business(body: AdminBusinessIn, background: BackgroundTasks, admin: U
     return _out(db, b)
 
 
+@router.get("/plans")
+def list_plans(admin: User = Depends(require_admin)):
+    return [plan_summary(p) for p in PLAN_ORDER]
+
+
 @router.patch("/businesses/{business_id}", response_model=AdminBusinessOut)
-def update_business(business_id: str, body: AdminBusinessUpdate, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def update_business(business_id: str, body: AdminBusinessUpdate, background: BackgroundTasks,
+                    admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Pause/resume and plan changes. Both kinds of admin can do this; shop logins can't reach /admin at all."""
     b = _business(db, business_id)
+    had_google = has_feature(b, GOOGLE_REVIEWS)
+    changes = body.model_dump(exclude_none=True)
+    if "plan" in changes and changes["plan"] != b.plan:
+        changes["previous_plan"] = b.plan
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(b, k, v)
-    audit(db, "admin.business_updated", business_id=b.id, user_id=admin.id, **body.model_dump(exclude_none=True))
+    audit(db, "admin.business_updated", business_id=b.id, user_id=admin.id, **changes)
+    if not had_google and has_feature(b, GOOGLE_REVIEWS):  # just upgraded: load existing Google reviews now
+        set_tenant(db, b.id)
+        for loc in db.scalars(select(Location).where(Location.business_id == b.id)):
+            queue_places_import(db, background, loc, admin.id)
     db.commit()
     return _out(db, b)
 

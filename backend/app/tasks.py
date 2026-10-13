@@ -10,7 +10,8 @@ from sqlalchemy import select
 
 from app import db as dbmod
 from app.db import set_tenant
-from app.models import GoogleConnection, Job
+from app.models import Business, GoogleConnection, Job
+from app.plans import GOOGLE_REVIEWS, PLANS
 from app.services.jobs import purge_expired, run_job
 
 
@@ -18,7 +19,9 @@ def sync_all() -> None:
     db = dbmod.SessionLocal()
     set_tenant(db, bypass=True)
     try:
-        business_ids = db.scalars(select(GoogleConnection.business_id).where(GoogleConnection.status == "active")).all()
+        paying = [p for p, spec in PLANS.items() if GOOGLE_REVIEWS in spec["features"]]
+        business_ids = db.scalars(select(GoogleConnection.business_id).join(Business, Business.id == GoogleConnection.business_id)
+                                  .where(GoogleConnection.status == "active", Business.plan.in_(paying))).all()
         jobs = []
         for bid in business_ids:
             job = Job(business_id=bid, kind="google_sync")

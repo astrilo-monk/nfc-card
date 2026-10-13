@@ -5,8 +5,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, undefer
 
 from app.db import get_db, utcnow
-from app.deps import Tenant, audit, get_owned, member, rate_limit
+from app.deps import Tenant, audit, feature, get_owned, member, rate_limit
 from app.models import GoogleConnection, InsightSnapshot, Job, Review, ReviewLink
+from app.plans import INSIGHTS, PDF_REPORTS, SCAN_FUNNEL, has_feature
 from app.schemas import ComplaintUpdate, JobOut, Page, RangeIn, ReviewOut, day_range
 from app.services.ai import AIError, generate_insights
 from app.services.analysis import theme_summary, top_terms
@@ -33,7 +34,9 @@ def analytics_overview(date_from: date | None = None, date_to: date | None = Non
         **overview(reviews),
         "recent_reviews": [ReviewOut.model_validate(r).model_dump(mode="json") for r in recent],
         "unresolved_feedback": db.scalar(select(func.count()).select_from(Review).where(*_complaint_filter(t), Review.resolved_at.is_(None))),
-        "qr_funnel": {"page_views": funnel[0], "drafts": funnel[1], "google_clicks": funnel[2]},
+        # Scan tracking is a Growth feature: null tells the dashboard to show it locked.
+        "qr_funnel": ({"page_views": funnel[0], "drafts": funnel[1], "google_clicks": funnel[2]}
+                      if has_feature(t.business, SCAN_FUNNEL) else None),
         "google_status": conn.status if conn else "not_connected",
         "has_sample_data": bool(has_sample),
     }
@@ -41,7 +44,7 @@ def analytics_overview(date_from: date | None = None, date_to: date | None = Non
 
 @router.get("/analytics/themes")
 def analytics_themes(date_from: date | None = None, date_to: date | None = None, location_id: str | None = None,
-                     t: Tenant = Depends(member()), db: Session = Depends(get_db)):
+                     t: Tenant = Depends(feature(INSIGHTS)), db: Session = Depends(get_db)):
     start, end = day_range(date_from, date_to)
     reviews = reviews_in_range(db, t.id, start, end, location_id)
     return {"review_count": len(reviews), "themes": theme_summary(reviews, 3), "terms": top_terms(reviews)}
@@ -56,7 +59,7 @@ def _snapshot_out(s: InsightSnapshot) -> dict:
 
 
 @router.post("/insights", status_code=201)
-def create_insights(body: RangeIn, t: Tenant = Depends(member()), db: Session = Depends(get_db)):
+def create_insights(body: RangeIn, t: Tenant = Depends(feature(INSIGHTS)), db: Session = Depends(get_db)):
     rate_limit(f"insights:{t.id}", 10, 3600, "Insights can be generated up to 10 times per hour.")
     start, end = day_range(body.date_from, body.date_to)
     reviews = reviews_in_range(db, t.id, start, end, body.location_id)
@@ -80,7 +83,7 @@ def create_insights(body: RangeIn, t: Tenant = Depends(member()), db: Session = 
 
 
 @router.get("/insights/latest")
-def latest_insights(t: Tenant = Depends(member()), db: Session = Depends(get_db)):
+def latest_insights(t: Tenant = Depends(feature(INSIGHTS)), db: Session = Depends(get_db)):
     snap = db.scalar(select(InsightSnapshot).where(InsightSnapshot.business_id == t.id)
                      .order_by(InsightSnapshot.created_at.desc()))
     return _snapshot_out(snap) if snap else None
@@ -118,7 +121,7 @@ def update_complaint(review_id: str, body: ComplaintUpdate, t: Tenant = Depends(
 
 
 @router.post("/reports", response_model=JobOut, status_code=202)
-def create_report(body: RangeIn, background: BackgroundTasks, t: Tenant = Depends(member()), db: Session = Depends(get_db)):
+def create_report(body: RangeIn, background: BackgroundTasks, t: Tenant = Depends(feature(PDF_REPORTS)), db: Session = Depends(get_db)):
     rate_limit(f"report:{t.id}", 20, 3600, "Too many reports requested. Please wait a little.")
     start, end = day_range(body.date_from, body.date_to)
     job = Job(business_id=t.id, kind="report_pdf", created_by=t.user.id, params={
@@ -132,7 +135,7 @@ def create_report(body: RangeIn, background: BackgroundTasks, t: Tenant = Depend
 
 
 @router.get("/reports", response_model=list[JobOut])
-def list_reports(t: Tenant = Depends(member()), db: Session = Depends(get_db)):
+def list_reports(t: Tenant = Depends(feature(PDF_REPORTS)), db: Session = Depends(get_db)):
     return db.scalars(select(Job).where(Job.business_id == t.id, Job.kind == "report_pdf")
                       .order_by(Job.created_at.desc()).limit(20)).all()
 
@@ -143,7 +146,7 @@ def get_job(job_id: str, t: Tenant = Depends(member()), db: Session = Depends(ge
 
 
 @router.get("/reports/{job_id}/download")
-def download_report(job_id: str, t: Tenant = Depends(member()), db: Session = Depends(get_db)):
+def download_report(job_id: str, t: Tenant = Depends(feature(PDF_REPORTS)), db: Session = Depends(get_db)):
     job = db.scalar(select(Job).options(undefer(Job.file_data)).where(Job.id == job_id, Job.business_id == t.id))
     if not job or job.kind != "report_pdf":
         raise HTTPException(404, "Report not found")

@@ -14,6 +14,7 @@ const AppIndex = lazy(() => import("./pages/app/AppIndex"));
 const Admin = lazy(() => import("./pages/app/Admin"));
 const Overview = lazy(() => import("./pages/app/Overview"));
 const Reviews = lazy(() => import("./pages/app/Reviews"));
+import { PlanGate } from "./components/PlanGate";
 const Insights = lazy(() => import("./pages/app/Insights"));
 const Complaints = lazy(() => import("./pages/app/Complaints"));
 const QrCodes = lazy(() => import("./pages/app/QrCodes"));
@@ -52,7 +53,7 @@ export function AppRoutes() {
           <Route index element={<Navigate to="overview" replace />} />
           <Route path="overview" element={<Overview />} />
           <Route path="reviews" element={<Reviews />} />
-          <Route path="insights" element={<Insights />} />
+          <Route path="insights" element={<PlanGate feature="insights"><Insights /></PlanGate>} />
           <Route path="complaints" element={<Complaints />} />
           <Route path="qr" element={<QrCodes />} />
           <Route path="reports" element={<Reports />} />

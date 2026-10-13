@@ -7,7 +7,33 @@ import { Alert, Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageH
 import { api } from "../../lib/api";
 import { copyText, formatDate, formatDateTime } from "../../lib/format";
 import { useMe } from "../../lib/hooks";
-import type { AdminBusiness, AdminBusinessIn, Lang, Partner } from "../../lib/types";
+import type { AdminBusiness, AdminBusinessIn, Lang, Partner, PlanId, PlanInfo } from "../../lib/types";
+
+// Only admins (you and partners) can change a shop's plan; the server refuses it for shop logins.
+const PLAN_RANK: Record<PlanId, number> = { starter: 1, growth: 2, pro: 3 };
+const FEATURE_LABEL: Record<string, string> = {
+  google_reviews: "Google reviews", insights: "Insights", pdf_reports: "PDF reports", scan_funnel: "Scan tracking", review_replies: "Review replies",
+};
+
+const usePlans = () => useQuery({ queryKey: ["admin-plans"], queryFn: api.adminPlans, staleTime: Infinity });
+
+function planLine(p: PlanInfo) {
+  const extras = p.features.map((f) => FEATURE_LABEL[f] ?? f);
+  const branches = `${p.max_locations} branch${p.max_locations === 1 ? "" : "es"}`;
+  const qr = `${p.max_qr_codes} QR code${p.max_qr_codes === 1 ? "" : "s"}`;
+  return [branches, qr, ...extras].join(" · ");
+}
+
+function PlanSelect({ id, value, onChange, disabled, compact }: { id?: string; value: PlanId; onChange: (p: PlanId) => void; disabled?: boolean; compact?: boolean }) {
+  const plans = usePlans();
+  const options = plans.data ?? (["starter", "growth", "pro"] as PlanId[]).map((p) => ({ id: p, label: p[0].toUpperCase() + p.slice(1) }) as PlanInfo);
+  return (
+    <Select id={id} aria-label="Plan" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as PlanId)}
+      className={compact ? "!h-8 w-auto py-0 text-[13px] font-semibold" : undefined}>
+      {options.map((p) => <option key={p.id} value={p.id}>{compact ? `Plan: ${p.label}` : p.label}</option>)}
+    </Select>
+  );
+}
 
 export const randomPassword = () => {
   const chars = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -54,7 +80,9 @@ function NewBusiness({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [f, setF] = useState<AdminBusinessIn>({ name: "", category: "", phone: "", address: "", google_review_url: "",
-    default_language: "en", client_username: "", client_password: randomPassword() });
+    default_language: "en", client_username: "", client_password: randomPassword(), plan: "starter" });
+  const plans = usePlans();
+  const chosen = plans.data?.find((p) => p.id === f.plan);
   const set = (k: keyof AdminBusinessIn) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const create = useMutation({
     mutationFn: () => api.adminCreateBusiness(f),
@@ -83,6 +111,9 @@ function NewBusiness({ onDone }: { onDone: () => void }) {
               <option value="en">English</option><option value="hi">Hindi</option><option value="bn">Bengali</option>
             </Select>
           )}</Field>
+          <Field label="Plan" hint={chosen ? planLine(chosen) : "What the shop pays for. You can change it any time."}>
+            {(id) => <PlanSelect id={id} value={f.plan} onChange={(plan) => setF({ ...f, plan })} />}
+          </Field>
         </div>
         <div className="grid gap-5 rounded-lg bg-ink-50 p-4 sm:grid-cols-2">
           <Field label="Owner's username" hint="Lowercase letters, numbers, . _ -">
@@ -112,6 +143,25 @@ function BusinessCard({ b }: { b: AdminBusiness }) {
   const [open, setOpen] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-businesses"] });
   const pause = useMutation({ mutationFn: () => api.adminUpdateBusiness(b.id, { is_paused: !b.is_paused }), onSuccess: refresh });
+  const plans = usePlans();
+  const setPlan = useMutation({
+    mutationFn: (plan: PlanId) => api.adminUpdateBusiness(b.id, { plan }),
+    onSuccess: (out) => {
+      refresh();
+      qc.invalidateQueries({ queryKey: ["business", b.id] });
+      toast("success", `${b.name} is now on ${plans.data?.find((p) => p.id === out.plan)?.label ?? out.plan}.`);
+    },
+    onError: (e) => toast("error", e.message),
+  });
+  const changePlan = (plan: PlanId) => {
+    if (plan === b.plan) return;
+    const label = plans.data?.find((p) => p.id === plan)?.label ?? plan;
+    const downgrade = PLAN_RANK[plan] < PLAN_RANK[b.plan];
+    const msg = downgrade
+      ? `Move ${b.name} down to ${label}? The owner loses the features that plan doesn't include straight away. Their data is kept, and printed QR codes keep working.`
+      : `Move ${b.name} up to ${label}?`;
+    if (window.confirm(msg)) setPlan.mutate(plan);
+  };
   return (
     <Card>
       <div className="flex flex-col gap-4 px-5 py-5 sm:px-6 md:flex-row md:items-center md:justify-between">
@@ -119,6 +169,7 @@ function BusinessCard({ b }: { b: AdminBusiness }) {
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold tracking-[-0.015em]">{b.name}</h2>
             {b.is_paused ? <Badge tone="red">Paused</Badge> : <Badge tone="green">Active</Badge>}
+            <Badge tone={b.plan === "starter" ? "gray" : "brand"}>{plans.data?.find((p) => p.id === b.plan)?.label ?? b.plan}</Badge>
             {b.open_complaints > 0 && <Badge tone="amber">{b.open_complaints} open complaint{b.open_complaints === 1 ? "" : "s"}</Badge>}
           </div>
           <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-500">
@@ -129,6 +180,7 @@ function BusinessCard({ b }: { b: AdminBusiness }) {
           </dl>
         </div>
         <div className="flex flex-wrap gap-2">
+          <PlanSelect compact value={b.plan} disabled={setPlan.isPending} onChange={changePlan} />
           <Link to={`/app/b/${b.id}/overview`} className={LINK_BTN}><BarChart3 className="size-3.5" /> Dashboard</Link>
           <Link to={`/app/b/${b.id}/qr`} className={LINK_BTN}><QrCode className="size-3.5" /> QR</Link>
           <Link to={`/app/b/${b.id}/settings`} className={LINK_BTN}><Settings className="size-3.5" /> Settings</Link>

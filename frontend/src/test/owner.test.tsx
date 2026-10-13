@@ -71,6 +71,56 @@ describe("owner workflows", () => {
   });
 });
 
+const BIZ = {
+  id: "abc", name: "Gupta Sweets", category: "", phone: "", email: "", website: "", address: "", brand_color: "#0f766e",
+  welcome_message: "", default_language: "en", default_tone: "natural", reply_tone: "professional", logo_url: null,
+  role: "viewer", created_at: "2026-10-01T00:00:00Z",
+};
+
+describe("plans", () => {
+  function shopLogin(plan: "starter" | "growth", features: string[]) {
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/v1/auth/me") return json({ id: "u1", email: "gupta", name: "Gupta", is_admin: false });
+      if (url === "/api/v1/businesses") return json([{ ...BIZ, plan, features }]);
+      if (url === "/api/v1/businesses/abc") return json({ ...BIZ, plan, features, limits: { max_locations: 1, max_qr_codes: 1, ai_requests_per_day: 300 } });
+      if (url.startsWith("/api/v1/businesses/abc/analytics/themes")) return json({ review_count: 0, themes: [], terms: [] });
+      if (url.startsWith("/api/v1/businesses/abc/insights/latest")) return json(null);
+      return json({ detail: "x" }, 404);
+    });
+  }
+
+  it("a Starter shop sees Insights locked, with how to upgrade, and never calls the API for it", async () => {
+    shopLogin("starter", []);
+    renderAt("/app/b/abc/insights");
+    expect(await screen.findByRole("heading", { name: "Insights · Growth plan" })).toBeInTheDocument();
+    expect(screen.getByText(/contact your provider to upgrade/i)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/insights") || String(u).includes("/themes"))).toBe(false);
+  });
+
+  it("a Starter shop can still download its reviews as CSV, but PDF reports are locked", async () => {
+    shopLogin("starter", []);
+    renderAt("/app/b/abc/reports");
+    expect(await screen.findByRole("link", { name: /download csv/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "PDF reports · Growth plan" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /create pdf report/i })).not.toBeInTheDocument();
+  });
+
+  it("the admin page shows each shop's plan with a picker", async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url === "/api/v1/auth/me") return json({ id: "a", email: "admin@local.invalid", name: "Admin", is_admin: true, is_main_admin: true });
+      if (url === "/api/v1/admin/businesses") return json([{ id: "abc", name: "Gupta Sweets", category: "", is_paused: false, plan: "growth",
+        created_at: "2026-10-01T00:00:00Z", review_count: 0, open_complaints: 0, clients: [], ai_keys: 0, qr_url: "" }]);
+      if (url === "/api/v1/admin/plans") return json(["starter", "growth", "pro"].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1),
+        features: [], max_locations: 1, max_qr_codes: 1, ai_requests_per_day: 300 })));
+      if (url === "/api/v1/admin/partners") return json([]);
+      return json({}, 404);
+    });
+    renderAt("/admin");
+    const picker = await screen.findByRole("combobox", { name: "Plan" });
+    expect(picker).toHaveValue("growth");
+  });
+});
+
 describe("api helpers", () => {
   it("builds query strings with repeated keys and skips empties", () => {
     expect(qs({ rating: [1, 2], q: "", sentiment: undefined, page: 2 })).toBe("?rating=1&rating=2&page=2");

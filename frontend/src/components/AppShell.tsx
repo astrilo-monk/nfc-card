@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, FileText, Inbox, LayoutDashboard, LogOut, Menu, MessageSquareText, QrCode, Settings, X } from "lucide-react";
+import { BarChart3, FileText, Inbox, LayoutDashboard, Lock, LogOut, Menu, MessageSquareText, QrCode, Settings, X } from "lucide-react";
 import { Suspense, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useBid, useBusiness, useMe } from "../lib/hooks";
+import type { Feature } from "../lib/types";
 import { Logo } from "./Logo";
 import { cx, EmptyState, Spinner } from "./ui";
 
 // Clients (shop owners renting the product) see results only; setup pages are for the admin.
-const NAV = [
+// `feature`: shown with a lock when the shop's plan doesn't include it (the page explains how to upgrade).
+const NAV: { to: string; label: string; icon: typeof LayoutDashboard; adminOnly: boolean; feature?: Feature }[] = [
   { to: "overview", label: "Overview", icon: LayoutDashboard, adminOnly: false },
   { to: "reviews", label: "Reviews", icon: MessageSquareText, adminOnly: false },
-  { to: "insights", label: "Insights", icon: BarChart3, adminOnly: false },
+  { to: "insights", label: "Insights", icon: BarChart3, adminOnly: false, feature: "insights" },
   { to: "complaints", label: "Complaints", icon: Inbox, adminOnly: false },
   { to: "reports", label: "Reports", icon: FileText, adminOnly: false },
   { to: "qr", label: "QR codes", icon: QrCode, adminOnly: true },
@@ -38,6 +40,7 @@ function BusinessSwitcher() {
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const me = useMe();
   const isAdmin = !!me.data?.is_admin;
+  const features = useBusiness().data?.features ?? [];
   const qc = useQueryClient();
   const nav = useNavigate();
   const logout = useMutation({
@@ -52,12 +55,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <Link to="/app" className="px-2"><Logo onDark /></Link>
       <BusinessSwitcher />
       <nav className="flex flex-col gap-0.5" aria-label="Main">
-        {NAV.filter((n) => isAdmin || !n.adminOnly).map(({ to, label, icon: Icon }) => (
+        {NAV.filter((n) => isAdmin || !n.adminOnly).map(({ to, label, icon: Icon, feature }) => (
           <NavLink key={to} to={to} onClick={onNavigate}
             className={({ isActive }) => cx("relative flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-colors",
               isActive ? "bg-white/10 text-white before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-star"
                 : "text-white/65 hover:bg-white/[0.06] hover:text-white")}>
             <Icon className="size-[18px]" aria-hidden /> {label}
+            {feature && !features.includes(feature) && <Lock className="ml-auto size-3.5 text-white/40" aria-label="Not in your plan" />}
           </NavLink>
         ))}
       </nav>

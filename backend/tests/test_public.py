@@ -98,7 +98,8 @@ def test_suggestion_rate_limit_and_usage(owner):
 
 
 def test_daily_ai_quota_falls_back_to_templates(owner, monkeypatch):
-    monkeypatch.setitem(ai.PLAN_LIMITS, "free", {"ai_requests_per_day": 0})
+    from app.plans import PLANS
+    monkeypatch.setitem(PLANS, "pro", {**PLANS["pro"], "ai_requests_per_day": 0})
     _, _, link = owner
     assert _sugg(make_client(), link["slug"], liked=["price"]).json()["suggestions"][0].lower().rstrip(".") in ai.LIKE_PHRASES["price"]
 

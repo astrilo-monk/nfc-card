@@ -12,6 +12,18 @@ export interface User {
   is_main_admin?: boolean;
 }
 
+export type PlanId = "starter" | "growth" | "pro";
+export type Feature = "google_reviews" | "insights" | "pdf_reports" | "scan_funnel" | "review_replies";
+
+export interface PlanInfo {
+  id: PlanId;
+  label: string;
+  features: Feature[];
+  max_locations: number;
+  max_qr_codes: number;
+  ai_requests_per_day: number;
+}
+
 export interface Business {
   id: string;
   name: string;
@@ -25,7 +37,9 @@ export interface Business {
   default_language: Lang;
   default_tone: Tone;
   reply_tone: Tone;
-  plan: string;
+  plan: PlanId;
+  features: Feature[];
+  limits: { max_locations: number; max_qr_codes: number; ai_requests_per_day: number };
   logo_url: string | null;
   role: Role | null;
   created_at: string;
@@ -132,7 +146,7 @@ export interface Overview {
   last_review_at: string | null;
   recent_reviews: Review[];
   unresolved_feedback: number;
-  qr_funnel: { page_views: number; drafts: number; google_clicks: number };
+  qr_funnel: { page_views: number; drafts: number; google_clicks: number } | null;  // null: not in this plan
   google_status: "not_connected" | "active" | "revoked" | "error";
   has_sample_data: boolean;
 }
@@ -297,7 +311,7 @@ export interface AdminBusiness {
   name: string;
   category: string;
   is_paused: boolean;
-  plan: string;
+  plan: PlanId;
   created_at: string;
   review_count: number;
   open_complaints: number;
@@ -315,6 +329,7 @@ export interface AdminBusinessIn {
   default_language: Lang;
   client_username: string;
   client_password: string;
+  plan: PlanId;
 }
 
 export interface AIKey {

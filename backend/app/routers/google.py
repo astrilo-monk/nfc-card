@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db, set_tenant
-from app.deps import Tenant, audit, current_user, get_owned, member
+from app.deps import Tenant, audit, current_user, feature, get_owned, member
+from app.plans import GOOGLE_REVIEWS
 from app.models import GoogleConnection, Job, Location, Membership, User
 from app.schemas import GoogleLinkIn, JobOut, LocationOut
 from app.security import sign_state, verify_state
@@ -46,7 +47,7 @@ def google_status(t: Tenant = Depends(member("manager")), db: Session = Depends(
 
 
 @router.post("/businesses/{business_id}/google/connect")
-def google_connect(t: Tenant = Depends(member("owner"))):
+def google_connect(t: Tenant = Depends(feature(GOOGLE_REVIEWS, "owner"))):
     _require_configured()
     state = sign_state({"b": t.id, "u": t.user.id})
     return {"auth_url": google_api.authorization_url(state)}
@@ -87,7 +88,7 @@ def google_disconnect(t: Tenant = Depends(member("owner")), db: Session = Depend
 
 
 @router.get("/businesses/{business_id}/google/locations")
-def google_locations(t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def google_locations(t: Tenant = Depends(feature(GOOGLE_REVIEWS, "manager")), db: Session = Depends(get_db)):
     _require_configured()
     conn = _connection(db, t)
     try:
@@ -99,7 +100,7 @@ def google_locations(t: Tenant = Depends(member("manager")), db: Session = Depen
 
 
 @router.post("/businesses/{business_id}/locations/{location_id}/google", response_model=LocationOut)
-def link_google_location(location_id: str, body: GoogleLinkIn, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def link_google_location(location_id: str, body: GoogleLinkIn, t: Tenant = Depends(feature(GOOGLE_REVIEWS, "manager")), db: Session = Depends(get_db)):
     loc = get_owned(db, Location, location_id, t)
     clash = db.scalar(select(Location).where(Location.business_id == t.id, Location.google_location_name == body.location_name,
                                              Location.id != loc.id))
@@ -121,7 +122,7 @@ def unlink_google_location(location_id: str, t: Tenant = Depends(member("manager
 
 
 @router.post("/businesses/{business_id}/google/sync", response_model=JobOut, status_code=202)
-def google_sync(background: BackgroundTasks, t: Tenant = Depends(member("manager")), db: Session = Depends(get_db)):
+def google_sync(background: BackgroundTasks, t: Tenant = Depends(feature(GOOGLE_REVIEWS, "manager")), db: Session = Depends(get_db)):
     _require_configured()
     conn = _connection(db, t)
     if conn.status == "revoked":

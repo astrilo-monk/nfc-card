@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db, set_tenant, utcnow
 from app.models import AuditEvent, Business, Membership, User, UserSession
+from app.plans import require_feature
 from app.security import hash_token, limiter
 
 SESSION_COOKIE = "session"
@@ -72,6 +73,17 @@ def member(min_role: str = "viewer"):
             raise HTTPException(403, f"This action needs the {min_role} role")
         set_tenant(db, business_id)
         return Tenant(business=business, user=user, role=m.role)
+
+    return dep
+
+
+def feature(name: str, min_role: str = "viewer"):
+    """member(min_role), plus: the business's plan must include this feature (see app/plans.py)."""
+    inner = member(min_role)
+
+    def dep(t: Tenant = Depends(inner)) -> Tenant:
+        require_feature(t.business, name)
+        return t
 
     return dep
 

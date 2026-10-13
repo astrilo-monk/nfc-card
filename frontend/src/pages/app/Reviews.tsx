@@ -3,10 +3,11 @@ import { Copy, Download, MessageSquareText, Search, Send, Sparkles, Trash2 } fro
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ReviewRow, SentimentBadge, SourceBadge } from "../../components/bits";
+import { LockedLine } from "../../components/PlanGate";
 import { Alert, Badge, Button, ButtonLink, Card, cx, Drawer, EmptyState, Input, PageHeader, Select, Skeleton, Spinner, Stars, Textarea, useToast } from "../../components/ui";
 import { api } from "../../lib/api";
 import { copyText, formatDate, formatDateTime, THEME_LABELS } from "../../lib/format";
-import { useBid, useBusiness, useCan } from "../../lib/hooks";
+import { useBid, useBusiness, useCan, useFeature } from "../../lib/hooks";
 import type { Lang, ReviewFilters, ReviewResponse, Tone } from "../../lib/types";
 
 const PAGE_SIZE = 20;
@@ -145,7 +146,9 @@ export default function Reviews() {
 function ReviewDetailPanel({ reviewId }: { reviewId: string }) {
   const bid = useBid();
   const business = useBusiness().data!;
-  const canEdit = useCan("manager");
+  const isManager = useCan("manager");
+  const hasReplies = useFeature("review_replies");
+  const canEdit = isManager && hasReplies;
   const qc = useQueryClient();
   const toast = useToast();
   const [tone, setTone] = useState<Tone>(business.reply_tone);
@@ -204,7 +207,8 @@ function ReviewDetailPanel({ reviewId }: { reviewId: string }) {
             <Button onClick={() => generate.mutate()} loading={generate.isPending}><Sparkles className="size-4" /> Draft with AI</Button>
             <Button variant="ghost" onClick={() => setOwn("")} disabled={own !== null}>Write my own</Button>
           </div>
-        ) : <p className="mt-2 text-sm text-ink-500">You have view-only access.</p>}
+        ) : isManager ? <LockedLine feature="review_replies" className="mt-2" />
+          : <p className="mt-2 text-sm text-ink-500">You have view-only access.</p>}
         {r.source !== "google" && <p className="mt-3 text-xs text-ink-500">This review isn't from Google sync, so replies can be copied but not published from here.</p>}
         {r.source === "google" && google.data && google.data.status !== "active" && <p className="mt-3 text-xs text-ink-500">Connect Google in Settings to publish replies directly.</p>}
         <div className="mt-4 space-y-3">

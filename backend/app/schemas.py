@@ -157,6 +157,8 @@ class BusinessOut(ORM):
     default_tone: str
     reply_tone: str
     plan: str
+    features: list[str] = []
+    limits: dict[str, int] = {}
     logo_url: str | None = None
     role: str | None = None
     created_at: datetime
@@ -386,6 +388,9 @@ class PasswordIn(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+PlanName = Literal["starter", "growth", "pro"]
+
+
 class AdminBusinessIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     category: str = Field("", max_length=80)
@@ -395,6 +400,7 @@ class AdminBusinessIn(BaseModel):
     default_language: Lang = "en"
     client_username: str = Username
     client_password: str = Field(min_length=8, max_length=128)
+    plan: PlanName = "starter"
 
     @field_validator("google_review_url")
     @classmethod
@@ -404,7 +410,7 @@ class AdminBusinessIn(BaseModel):
 
 class AdminBusinessUpdate(BaseModel):
     is_paused: bool | None = None
-    plan: Literal["free", "pro"] | None = None
+    plan: PlanName | None = None
 
 
 class ClientOut(BaseModel):

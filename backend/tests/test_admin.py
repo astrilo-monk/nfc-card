@@ -17,10 +17,10 @@ def admin_client():
     return c
 
 
-def new_business(admin, name="Gupta Sweets", username="gupta", password="gupta-pass-1"):
+def new_business(admin, name="Gupta Sweets", username="gupta", password="gupta-pass-1", plan="pro"):
     r = admin.post("/api/v1/admin/businesses", json={
         "name": name, "category": "Sweet shop", "google_review_url": "https://g.page/r/gupta/review",
-        "client_username": username, "client_password": password})
+        "client_username": username, "client_password": password, "plan": plan})
     assert r.status_code == 201, r.text
     return r.json()
 

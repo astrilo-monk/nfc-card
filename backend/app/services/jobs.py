@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.db import set_tenant, utcnow
 from app.models import (AIDraft, AIUsage, AuditEvent, Business, GoogleConnection, InsightSnapshot, Job, Location,
                         PasswordResetToken, UserSession)
+from app.plans import GOOGLE_REVIEWS, has_feature
 from app.services import google_api
 from app.services.reports import build_report_pdf
 from app.services.stats import reviews_in_range
@@ -63,6 +64,8 @@ def queue_places_import(db, background, loc: Location, user_id: str | None) -> N
     """Pull existing Google reviews for a just-saved review link. Commit before the response is sent."""
     if not (get_settings().google_places_api_key and loc.google_review_url) or loc.google_location_name:
         return  # off, no link, or Business Profile sync already brings the full history
+    if not has_feature(db.get(Business, loc.business_id), GOOGLE_REVIEWS):
+        return  # Google reviews in the dashboard are a Growth feature
     job = Job(business_id=loc.business_id, kind="places_import", params={"location_id": loc.id}, created_by=user_id)
     db.add(job)
     db.flush()
